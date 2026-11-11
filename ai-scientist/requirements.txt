@@ -1,0 +1,9 @@
+# Core runtime dependencies for Phase 1 skeleton.
+# Keep this list minimal; add LLM SDKs and experiment libraries in later phases.
+
+pydantic>=2.6
+pydantic-settings>=2.2
+python-dotenv>=1.0
+
+# Development / testing (install with: pip install -r requirements.txt)
+pytest>=8.0

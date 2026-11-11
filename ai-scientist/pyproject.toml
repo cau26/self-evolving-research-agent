@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-scientist"
+version = "0.1.0"
+description = "Multi-Agent AI Scientist - Autonomous Research Loop (Phase 1 skeleton)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "AI Scientist Team" }]
+dependencies = [
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+ai-scientist = "main:main"
+
+[tool.setuptools]
+# Each top-level package is a directory with an __init__.py.
+packages = [
+    "config",
+    "core",
+    "agents",
+    "tools",
+    "experiments",
+    "storage",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
