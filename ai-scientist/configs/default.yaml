@@ -1,0 +1,12 @@
+# Configuration contract for the future research loop.
+project_name: research-agent-loop
+run_dir: runs
+template_dir: templates/fashion_mnist
+max_iterations: 5
+ideas_per_iteration: 3
+selection_strategy: highest_score
+budget:
+  max_llm_calls: 50
+  max_experiments: 10
+sandbox:
+  timeout_seconds: 600
