@@ -1,2 +1,0 @@
-# Keep the outputs/ directory under version control while ignoring its contents.
-# Research artifacts and the SQLite database are written here at runtime.
