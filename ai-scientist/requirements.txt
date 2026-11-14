@@ -1,0 +1,4 @@
+# Reserved for YAML configuration and .env loading in the implementation phase.
+# The current skeleton uses only the Python standard library.
+PyYAML>=6.0,<7.0
+python-dotenv>=1.0,<2.0

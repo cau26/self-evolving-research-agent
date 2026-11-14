@@ -1,0 +1,13 @@
+# Placeholder model configuration; no provider is integrated yet.
+default:
+  provider: null
+  model: null
+  api_key_env: LLM_API_KEY
+  base_url_env: LLM_BASE_URL
+# null means inherit the default configuration when loading is implemented.
+agents:
+  planner: null
+  idea_generator: null
+  novelty_checker: null
+  experiment_agent: null
+  review_agent: null
