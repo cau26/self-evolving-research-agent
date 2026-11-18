@@ -1,4 +1,10 @@
-# Reserved for YAML configuration and .env loading in the implementation phase.
-# The current skeleton uses only the Python standard library.
+# Core dependencies for Research Agent Loop
 PyYAML>=6.0,<7.0
 python-dotenv>=1.0,<2.0
+pydantic>=2.0,<3.0
+
+# LangChain framework and providers for MVP Phase 1
+langchain>=0.3.0
+langchain-community>=0.3.0
+langchain-openai>=0.2.0
+langchain-google-genai>=2.0.0
