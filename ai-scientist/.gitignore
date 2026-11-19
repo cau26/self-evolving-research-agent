@@ -23,6 +23,9 @@ dist/
 runs/*
 !runs/.gitkeep
 
+# Downloaded Fashion-MNIST cache. Baseline charts stay in baseline_out/.
+benchmarks/f_mnist/data/
+
 # Editor and operating system files
 .idea/
 .vscode/

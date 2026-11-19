@@ -1,4 +1,7 @@
-"""Fashion-MNIST training interface; does not download data or train a model."""
+"""Fashion-MNIST training interface; does not download data or train a model.
+
+The runnable reduced baseline lives at benchmarks/f_mnist/train.py.
+"""
 
 from pathlib import Path
 

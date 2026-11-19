@@ -1,0 +1,7 @@
+# Baseline training dependencies (CPU wheels are enough for the 1–2 minute cap).
+# Install with:
+#   python -m pip install -r benchmarks/requirements.txt --index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+matplotlib>=3.7
+numpy>=1.24
