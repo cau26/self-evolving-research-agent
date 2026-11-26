@@ -1,0 +1,32 @@
+\section{Implementation and Testing}
+% Owners: Cầu (4.1, 4.2), Tuấn (4.3.1), Nhân (4.3.2, 4.4), All (4.5)
+
+\subsection{\textbf{Tech Stack and Repository Structure}}
+% TODO [Cầu]: Describe Python 3.11+, LangChain, Pydantic v2, PyTorch, arXiv API, and the directory layout of ai-scientist/.
+
+\subsection{\textbf{Core Infrastructure and Shared LLM Client}}
+% TODO [Cầu]:
+% - Implementation of src/core/schema.py (Pydantic v2 models & LoopMode).
+% - Implementation of src/llm/client.py (multi-provider ChatGoogleGenerativeAI / ChatOpenAI, structured output, call_count).
+% - Implementation status / design of store.py and iteration_manager.py.
+
+\subsection{\textbf{Reasoning and Execution Agents}}
+\subsubsection{Planner, Idea Generator, and Novelty Checker}
+% TODO [Tuấn]: Describe src/agents/planner.py, idea_generator.py, novelty_checker.py, and src/execution/arxiv_search.py
+% (including duplicate filtering, 30s timeout, and provenance binding).
+
+\subsubsection{Experiment Agent and Sandbox Runner}
+% TODO [Nhân]: Describe src/agents/experiment_agent.py (MAX_REPAIRS=3, diff_patch generation) and
+% src/execution/sandbox_runner.py (subprocess isolation, timeout handling, fresh metrics.json verification).
+
+\subsubsection{Review Agent}
+% TODO [Tuấn]: Describe review_agent.py design / implementation status.
+
+\subsection{\textbf{Benchmark Templates}}
+% TODO [Nhân]: Describe benchmarks/f_mnist/train.py, benchmarks/toy_diffusion/train.py, and benchmarks/output_contract.py.
+
+\subsection{\textbf{Unit and Integration Testing}}
+% TODO [Cầu + Tuấn + Nhân]: Summarize test suite results:
+% - ExperimentAgent & SandboxRunner: 5 unit tests (tests/test_experiment_sandbox.py).
+% - Planner, IdeaGenerator, NoveltyChecker & ArxivSearch: 37 unit tests (mocked LLM & arXiv).
+% - Live LLMClient verification with gemini-3.8-flash.
