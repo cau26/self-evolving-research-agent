@@ -1,0 +1,157 @@
+% 'draft' mode can be used to speed up compilation
+\documentclass[twoside,final]{hcmut-report}
+\usepackage{codespace}
+
+% Encodings & Symbols
+\usepackage{gensymb,textcomp}
+
+% Tables & Lists
+\usepackage{array,longtable,multicol,multirow,siunitx,tabularx}
+\usepackage{enumitem}
+
+% Graphics & Floats
+\usepackage{caption,float}
+\usepackage[export]{adjustbox}
+
+% References
+\usepackage[nameinlink]{cleveref}
+
+% Report Metadata
+\coursename{Specialized Project}
+\reporttype{Draft Report} % Change to "Final Report" for 06/12 submission
+\title{Self-Evolving AI Research Agent via Hypothesis--Experiment--Critique Loop}
+\advisor{%
+  & TS. Nguyễn Quang Hùng \\
+  & PGS. TS. Thoại Nam \\
+}
+\stuname{%
+  & Nguyễn Hữu Cầu & 2352129 \\
+  & Nguyễn Chí Nhân & 2312430 \\
+  & Phan Trần Quốc Tuấn & 2353273 \\
+}
+\reporttime{November 2026}
+
+\setlength{\emergencystretch}{3em}
+\AtBeginDocument{\counterwithin{lstlisting}{section}}
+
+\begin{document}
+\coverpage
+
+% ----------------------------------------------------------------------
+% FRONT MATTER (Roman numerals: i, ii, ...)
+% ----------------------------------------------------------------------
+\pagenumbering{roman}
+
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+% TODO [Cầu]: Write concise 150-250 word abstract summarizing:
+% (1) Problem: Single-pass / fixed-hypothesis AI research agents suffer from domino drift.
+% (2) Approach: Survey of 3 SOTA systems + Proposed 8-param self-evolving loop (I, L, E, R, M, G, D, O, [B]).
+% (3) Scope: Local MVP implementation (Baseline pipeline on Fashion-MNIST & Toy Diffusion 2D) + Graduation Thesis roadmap to Cloud.
+\textit{[TODO: Abstract placeholder -- to be completed after finalizing Chapters 1--5.]}
+
+% ----------------------------------------------------------------------
+% TABLE OF CONTENTS / FIGURES / TABLES
+% ----------------------------------------------------------------------
+\clearpage
+\tableofcontents
+
+\clearpage
+\listoffigures
+\addcontentsline{toc}{section}{List of Figures}
+
+\clearpage
+\listoftables
+\addcontentsline{toc}{section}{List of Tables}
+
+% ----------------------------------------------------------------------
+% MAIN CHAPTERS (Arabic numerals: 1, 2, 3, ...)
+% ----------------------------------------------------------------------
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/ch1_introduction}
+
+\clearpage
+\input{chapters/ch2_background}
+
+\clearpage
+\input{chapters/ch3_method}
+
+\clearpage
+\input{chapters/ch4_implementation}
+
+\clearpage
+\input{chapters/ch5_experiments}
+
+\clearpage
+\input{chapters/ch6_conclusion}
+
+% ----------------------------------------------------------------------
+% REFERENCES
+% ----------------------------------------------------------------------
+\clearpage
+\begin{thebibliography}{15}
+
+\bibitem{lu2024aiscientist}
+C.~Lu, C.~Lu, R.~T.~Lange, J.~Foerster, J.~Clune, and D.~Ha,
+``The AI Scientist: Towards Fully Automated Open-Ended Scientific Discovery,''
+\textit{arXiv:2408.06292}, 2024.
+
+\bibitem{schmidgall2025agentlab}
+S.~Schmidgall et al.,
+``Agent Laboratory: Using LLM Agents as Research Assistants,''
+\textit{arXiv:2501.04227}, 2025.
+
+\bibitem{yamada2025aiscientistv2}
+Y.~Yamada, R.~T.~Lange, C.~Lu, S.~Hu, C.~Lu, J.~Foerster, J.~Clune, and D.~Ha,
+``The AI Scientist-v2: Workshop-Level Automated Scientific Discovery via Agentic Tree Search,''
+\textit{arXiv:2504.08066}, 2025.
+
+\bibitem{jiang2025aide}
+Z.~Jiang et al.,
+``AIDE: AI-Driven Exploration in the Space of Code,''
+\textit{arXiv:2502.13138}, 2025.
+
+\bibitem{yao2023tot}
+S.~Yao et al.,
+``Tree of Thoughts: Deliberate Problem Solving with Large Language Models,''
+in \textit{NeurIPS}, 2023.
+
+\bibitem{zhou2024lats}
+A.~Zhou et al.,
+``Language Agent Tree Search Unifies Reasoning, Acting, and Planning in Language Models,''
+in \textit{ICML}, 2024.
+
+\bibitem{antoniades2025swesearch}
+A.~Antoniades et al.,
+``SWE-Search: Enhancing Software Agents with Monte Carlo Tree Search and Iterative Refinement,''
+in \textit{ICLR}, 2025.
+
+\bibitem{liu2025mlmaster}
+Z.~Liu et al.,
+``ML-Master: Towards AI-for-AI via Integration of Exploration and Reasoning,''
+\textit{arXiv:2506.16499}, 2025.
+
+\bibitem{toledo2025airadojo}
+E.~Toledo et al.,
+``AI Research Agents for Machine Learning: Search, Exploration, and Generalization in MLE-bench,''
+\textit{arXiv:2507.02554}, 2025.
+
+\bibitem{chan2025mlebench}
+J.~S.~Chan et al.,
+``MLE-bench: Evaluating Machine Learning Agents on Machine Learning Engineering,''
+in \textit{ICLR}, 2025.
+
+\end{thebibliography}
+
+% ----------------------------------------------------------------------
+% APPENDICES
+% ----------------------------------------------------------------------
+\clearpage
+\appendix
+\input{chapters/appendix_a_code}
+
+\clearpage
+\input{chapters/appendix_b_timeline}
+
+\end{document}

@@ -1,0 +1,29 @@
+\section{Proposed Methodology and System Design}
+% Owner: Cầu
+
+\subsection{\textbf{Requirements Analysis and Evaluation Criteria}}
+% TODO [Cầu]:
+% - Functional Requirements: Planning, Hypothesis Generation & Novelty Check, Code Mutation & Sandbox Execution,
+%   Scientific Review & Root-Cause Diagnosis, Tree Storage & Co-pilot Human Checkpoints.
+% - Non-Functional Requirements: Sandbox isolation (timeout, no network), Reproducibility (seed, diff, JSON logs),
+%   Low API cost (free/low-cost LLMs).
+% - 6 Evaluation Criteria: Novelty, Research Quality, Experiment Success, Reproducibility, Cost, Time.
+
+\subsection{\textbf{Problem Formulation: Baseline vs. Self-Evolving Loop}}
+% TODO [Cầu]: Present the two formulations side-by-side:
+% 1. Baseline Loop (4 parameters): I_{t+1} = f(I_t, L_t, E_t, R_t) -- explain Markovian limitation & domino effect.
+% 2. Proposed Self-Evolving Loop (8+ parameters):
+%    I_{t+1} = f(I_t, L_t, E_t, R_t, M_t, G, D_t, O_t, [B_t])
+%    Define each new anti-domino variable:
+%    - G: Invariant Goal & Baseline anchor (prevents semantic drift)
+%    - M_t: Cumulative Memory & Failure Archive (prevents duplicate errors)
+%    - D_t: Causal Diagnosis (separates code bugs from flawed hypotheses)
+%    - O_t: Evolution Operator (LOCAL_MUTATION, PARADIGM_SHIFT, BACKTRACK, EXPLOIT_BEST, DEBUG_REPAIR)
+%    - B_t: Budget State (reserved interface)
+
+\subsection{\textbf{System Architecture and Agent Design}}
+% TODO [Cầu]:
+% - Overall 5-component architecture diagram (export from Mermaid to graphics/).
+% - 3 Co-pilot Human Checkpoint Gates (Gate 1: Hypothesis, Gate 2: Experiment Code, Gate 3: Review/Steering).
+% - Unified Pydantic v2 Data Contracts (ResearchPlan, ResearchIdea, NoveltyAssessment, ExperimentResult,
+%   Review, CausalDiagnosis, CumulativeMemory, EvolutionOperator, BudgetState, TreeNode).

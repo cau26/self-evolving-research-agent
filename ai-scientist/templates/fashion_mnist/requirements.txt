@@ -1,2 +1,0 @@
-# Add experiment dependencies when implementing the baseline.
-# Select compatible torch and torchvision builds for the target CPU/GPU.

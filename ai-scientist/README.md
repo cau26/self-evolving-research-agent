@@ -5,53 +5,44 @@ Python 3.11 trở lên.
 
 ## Trạng thái hiện tại
 
-Đã có cấu trúc thư mục, schema Pydantic v2, LLM client dùng LangChain,
-Planner trả về `ResearchPlan` và Idea Generator sinh ý tưởng vòng đầu qua
-structured output. LLM client nạp `.env`
-và `configs/models.yaml`, hỗ trợ Gemini và API tương thích OpenAI.
-Planner, Idea Generator và Novelty Checker có test độc lập với LLM và arXiv
-giả lập, không cần API key hay truy cập mạng.
+Đã có cấu trúc thư mục, schema Pydantic v2 (`src/core/schema.py`), LLM client dùng LangChain (`src/llm/client.py`), bộ 3 agent tư duy (`Planner`, `IdeaGenerator`, `NoveltyChecker` + `arxiv_search.py`), bộ thực thi (`ExperimentAgent`, `SandboxRunner`), và 2 benchmark chạy thật (`benchmarks/f_mnist/`, `benchmarks/toy_diffusion/`). Toàn bộ **42 unit tests** trong `tests/` đều pass.
 
-Novelty Checker tra cứu abstract arXiv và đánh giá novelty tương đối.
-Experiment Agent, Review Agent, sandbox,
-lưu lịch sử và vòng lặp nghiên cứu vẫn là skeleton. `configs/default.yaml`
-chưa được nạp vào vòng lặp.
+Các thành phần đang hoàn thiện tiếp cho vòng lặp End-to-End: `ReviewAgent`, `Store`, `SelectionStrategy`, `IterationManager`, `Budget`, và `src/main.py`.
 
 ## Cấu trúc
 
 ```text
-research-agent-loop/
+ai-scientist/
+├── benchmarks/                  # Codebase baseline chạy thật & output mẫu
+│   ├── f_mnist/                 # Fashion-MNIST classification (train.py, baseline_out/)
+│   ├── toy_diffusion/           # Toy Diffusion 2D (train.py, baseline_out/)
+│   ├── output_contract.py       # Chuẩn hóa metrics.json đầu ra
+│   └── requirements.txt
 ├── configs/
-│   ├── default.yaml
-│   └── models.yaml
+│   ├── default.yaml             # Cấu hình vòng lặp, benchmark, sandbox timeout
+│   └── models.yaml              # Cấu hình LLM theo từng agent
+├── report/                      # Báo cáo LaTeX (HCMUT template)
 ├── src/
 │   ├── agents/
-│   │   ├── planner.py
-│   │   ├── idea_generator.py
-│   │   ├── novelty_checker.py
-│   │   ├── experiment_agent.py
-│   │   └── review_agent.py
+│   │   ├── planner.py           # [DONE] Lập kế hoạch G (ResearchPlan)
+│   │   ├── idea_generator.py    # [DONE - M1] Sinh ý tưởng It (ResearchIdea)
+│   │   ├── novelty_checker.py   # [DONE] Kiểm tra tính mới Lt (arXiv)
+│   │   ├── experiment_agent.py  # [DONE] Sửa code & tự debug <= 3 lần
+│   │   └── review_agent.py      # [TODO] Phản biện Rt & chẩn đoán lỗi Dt
 │   ├── core/
-│   │   ├── iteration_manager.py
-│   │   ├── selection_strategy.py
-│   │   ├── schema.py
-│   │   ├── store.py
-│   │   └── budget.py
+│   │   ├── schema.py            # [DONE] Pydantic v2 Data Contracts
+│   │   ├── store.py             # [TODO] Lưu/đọc TreeNode & IterationRecord
+│   │   ├── selection_strategy.py# [TODO] Chính sách chọn nút & toán tử Ot
+│   │   ├── iteration_manager.py # [TODO] Điều phối vòng lặp & bộ nhớ Mt
+│   │   └── budget.py            # [TODO] Theo dõi ngân sách Bt
 │   ├── execution/
-│   │   └── sandbox_runner.py
+│   │   ├── arxiv_search.py      # [DONE] Tìm tối đa 3 abstract arXiv (30s timeout)
+│   │   └── sandbox_runner.py    # [DONE] Chạy code cô lập, kiểm tra metrics.json
 │   ├── llm/
-│   │   └── client.py
-│   └── main.py
-├── templates/
-│   └── fashion_mnist/
-│       ├── train.py
-│       ├── evaluate.py
-│       ├── requirements.txt
-│       └── README.md
-├── tests/
-│   └── .gitkeep
-├── runs/
-│   └── .gitkeep
+│   │   └── client.py            # [DONE] LangChain wrapper (Gemini / OpenAI-compatible)
+│   └── main.py                  # [TODO] Entry point End-to-End & Co-pilot Gates
+├── tests/                       # 42 unit tests (unittest)
+├── runs/                        # Logs, artifacts và lịch sử chạy thực nghiệm
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore
@@ -63,31 +54,35 @@ Các thư mục Python sử dụng namespace packages, không cần `__init__.py
 
 ## Vai trò các thành phần
 
-| Thành phần | Trách nhiệm dự kiến |
+| Thành phần | Trách nhiệm |
 | --- | --- |
-| `agents` | Lập kế hoạch, sinh ý tưởng, kiểm tra novelty, thí nghiệm, đánh giá |
-| `core/iteration_manager.py` | Điều phối vòng nghiên cứu và điều kiện dừng |
-| `core/selection_strategy.py` | Chọn ý tưởng dựa trên novelty và lịch sử đánh giá |
-| `core/schema.py` | Định nghĩa dữ liệu trao đổi giữa các thành phần |
-| `core/store.py` | Lưu và đọc lịch sử từng lần chạy |
-| `core/budget.py` | Theo dõi giới hạn gọi LLM và số thí nghiệm |
-| `execution` | Thực thi thí nghiệm trong môi trường cách ly |
-| `llm` | Giao diện chung để gọi mô hình ngôn ngữ |
-| `templates` | Mã mẫu cho từng bài toán thí nghiệm |
-| `runs` | Kết quả, checkpoint, logs và lịch sử sinh ra khi chạy |
+| `agents` | Lập kế hoạch ($G$), sinh ý tưởng ($I_t$), kiểm tra novelty ($L_t$), thí nghiệm ($E_t$), phản biện & chẩn đoán ($R_t, D_t$) |
+| `core/schema.py` | Định nghĩa toàn bộ Pydantic v2 contracts cho cả chế độ `baseline` (4 tham số) và `proposed` (8+ tham số) |
+| `core/iteration_manager.py` | Điều phối vòng lặp nghiên cứu, bộ nhớ tích lũy ($M_t$), và điều kiện dừng |
+| `core/selection_strategy.py` | Chọn nút trên cây tìm kiếm và áp dụng toán tử tiến hóa ($\mathcal{O}_t$) |
+| `core/store.py` | Lưu và đọc lịch sử từng lần chạy xuống `runs/` |
+| `core/budget.py` | Theo dõi giới hạn gọi LLM và số thí nghiệm ($B_t$) |
+| `execution` | Thực thi thí nghiệm an toàn (`sandbox_runner.py`) và truy vấn tài liệu (`arxiv_search.py`) |
+| `llm` | Giao diện chung để gọi mô hình ngôn ngữ qua LangChain |
+| `benchmarks` | Codebase baseline cho Fashion-MNIST và Toy Diffusion 2D |
+| `runs` | Kết quả, checkpoint, logs và artifacts sinh ra khi chạy |
 
-Luồng dự kiến:
+## Kiến trúc Vòng lặp Nghiên cứu (Architecture)
 
-```text
-Yêu cầu → Planner → Idea Generator → Novelty Checker → Selection
-                                                          ↓
-                                                   Experiment Agent
-                                                          ↓
-                                                     Review Agent
-                                                          ↓
-                                      Iteration Manager + Store + Budget
-                                                          ↓
-                                                   Lặp tiếp / Dừng
+```mermaid
+flowchart TD
+    Req(["Research Request"]) --> Planner["Planner<br/>(Goal & Baseline G)"]
+    Planner --> IdeaGen["Idea Generator<br/>(Hypothesis It)"]
+    IdeaGen --> Gate1{{"Co-pilot Gate 1<br/>Approve Hypothesis?"}}
+    Gate1 -->|Yes| Novelty["Novelty Checker<br/>(arXiv Abstracts Lt)"]
+    Novelty --> ExpAgent["Experiment Agent<br/>(Code Edit + Self-Repair <= 3)"]
+    ExpAgent --> Sandbox["Sandbox Runner<br/>(Subprocess 120s -> Et)"]
+    Sandbox --> Review["Review Agent<br/>(Critique Rt + Diagnosis Dt)"]
+    Review --> Gate3{{"Co-pilot Gate 3<br/>Human Steering?"}}
+    Gate3 --> Store[("Store & Memory Mt<br/>TreeNode JSON in runs/")]
+    Store --> IterMgr{"Iteration Manager<br/>Continue / Stop?"}
+    IterMgr -->|"Baseline: f(It, Lt, Et, Rt)<br/>Proposed: f(It, Lt, Et, R, M, G, D, O)"| IdeaGen
+    IterMgr -->|Budget / Max Iter| Done(["Final Best Solution & Report"])
 ```
 
 ## Kiểm tra entry point
@@ -111,8 +106,8 @@ python -B -m pip install --no-compile -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Dependencies huấn luyện sẽ được khai báo riêng trong
-`templates/fashion_mnist/requirements.txt` khi triển khai baseline.
+Dependencies huấn luyện cho các bài toán mẫu được khai báo trong
+`benchmarks/requirements.txt`.
 
 ## Planner — mốc 1
 
