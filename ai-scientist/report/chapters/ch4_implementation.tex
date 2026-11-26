@@ -1,32 +1,410 @@
 \section{Implementation and Testing}
-% Owners: Cầu (4.1, 4.2), Tuấn (4.3.1), Nhân (4.3.2, 4.4), All (4.5)
+\label{sec:impl}
+% Owners: Cầu (4.1, 4.2), Tuấn (4.3.1, 4.3.3, 4.5.1), Nhân (4.3.2, 4.4, 4.5.2)
 
 \subsection{\textbf{Tech Stack and Repository Structure}}
 % TODO [Cầu]: Describe Python 3.11+, LangChain, Pydantic v2, PyTorch, arXiv API, and the directory layout of ai-scientist/.
 
 \subsection{\textbf{Core Infrastructure and Shared LLM Client}}
 % TODO [Cầu]:
-% - Implementation of src/core/schema.py (Pydantic v2 models & LoopMode).
-% - Implementation of src/llm/client.py (multi-provider ChatGoogleGenerativeAI / ChatOpenAI, structured output, call_count).
-% - Implementation status / design of store.py and iteration_manager.py.
+% - Implementation of src/core/schema.py (Pydantic v2 models \& LoopMode).
+% - Implementation of src/llm/client.py (multi-provider ChatGoogleGenerativeAI / ChatOpenAI, structured output, call\_count).
+% - Implementation status / design of store.py and iteration\_manager.py.
 
 \subsection{\textbf{Reasoning and Execution Agents}}
 \subsubsection{Planner, Idea Generator, and Novelty Checker}
-% TODO [Tuấn]: Describe src/agents/planner.py, idea_generator.py, novelty_checker.py, and src/execution/arxiv_search.py
+% TODO [Tuấn]: Describe src/agents/planner.py, idea\_generator.py, novelty\_checker.py, and src/execution/arxiv\_search.py
 % (including duplicate filtering, 30s timeout, and provenance binding).
 
+% ---------------------------------------------------------------------------
+% Phụ trách: Nhân
 \subsubsection{Experiment Agent and Sandbox Runner}
-% TODO [Nhân]: Describe src/agents/experiment_agent.py (MAX_REPAIRS=3, diff_patch generation) and
-% src/execution/sandbox_runner.py (subprocess isolation, timeout handling, fresh metrics.json verification).
+\label{sec:impl-experiment}
+
+Experiment Agent chịu trách nhiệm biến một ý tưởng $I_t$ thành bằng chứng thực
+nghiệm $E_t$. Tác tử nhận ý tưởng dưới dạng đối tượng \texttt{ResearchIdea} và
+đường dẫn tới mã nguồn của bài toán chuẩn, nhờ LLM viết lại mã theo ý tưởng,
+rồi giao cho Sandbox Runner thực thi. Kết quả trả về là một đối tượng
+\texttt{ExperimentResult}. Hai thành phần được tách riêng: Experiment Agent chỉ
+lo phần sinh và sửa mã, còn Sandbox Runner chỉ lo chạy chương trình và thu
+thập số đo. Cách tách này cho phép kiểm thử Sandbox Runner mà không cần gọi
+LLM.
+
+\paragraph{Quy trình sinh mã và sửa lỗi}
+
+Thuật toán~\ref{alg:experiment} mô tả quy trình của Experiment Agent. Ở lần
+đầu, LLM nhận giả thuyết, dự đoán quan sát được, kế hoạch sửa mã và toàn bộ mã
+gốc, rồi trả về toàn bộ tệp mới. Nếu chương trình chạy lỗi, nhật ký lỗi được
+đưa lại cho LLM để sửa. Số lần sửa tối đa là $K = 3$, tức tổng cộng tối đa bốn
+lần chạy. Giới hạn này tương tự cách Agent Laboratory giới hạn số lần sửa lỗi
+trong \texttt{mle-solver} (Mục~\ref{sec:survey-agentlab}), nhằm chặn chi phí khi
+LLM không thể sửa được lỗi.
+
+\begin{algorithm}[htbp]
+\caption{Vòng sinh mã và sửa lỗi của Experiment Agent.}
+\label{alg:experiment}
+\begin{algorithmic}[1]
+\Require Ý tưởng $I_t$, mã gốc $c_0$, thư mục chạy $w$, số lần sửa tối đa
+  $K = 3$, thời gian chạy tối đa $\tau = 120$ giây
+\Ensure Kết quả thí nghiệm $E_t$
+\State $c \gets \textsc{Generate}(I_t, c_0)$
+\For{$k \gets 1$ \textbf{to} $K + 1$}
+  \State ghi $c$ vào thư mục $w$
+  \State $E \gets \textsc{RunSandbox}(c, w, \tau)$
+  \State $E.\mathit{diff} \gets \textsc{Diff}(c_0, c)$
+  \If{$E.\mathit{success}$ \textbf{or} $k = K + 1$}
+    \State \Return $E$
+  \EndIf
+  \State $c \gets \textsc{Repair}(I_t, c, E.\mathit{error})$
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+Lời nhắc hệ thống yêu cầu LLM tuân theo năm quy tắc: chỉ trả về một khối mã
+Python chứa toàn bộ tệp; giữ chương trình chạy được trên CPU trong 120 giây;
+không bịa số đo; ghi tệp \texttt{metrics.json} có đối tượng \texttt{metrics} và
+trường \texttt{success}; không xóa bước ghi kết quả và biểu đồ của mã gốc. Nhiệt
+độ lấy mẫu được đặt ở 0.2 để giảm độ ngẫu nhiên khi sửa mã. Tác tử lấy khối
+mã Python cuối cùng trong câu trả lời, phòng trường hợp LLM viết thêm ví dụ
+trước đó.
+
+Lời nhắc sửa lỗi yêu cầu rõ \emph{không được đổi giả thuyết}. Như vậy mọi thay
+đổi trong vòng sửa lỗi chỉ nhằm làm chương trình chạy được, còn việc thay đổi
+giả thuyết thuộc về Idea Generator ở vòng sau. Ranh giới này giúp phân biệt
+thất bại do lỗi mã với thất bại do giả thuyết, một trong các khoảng trống nêu ở
+Mục~\ref{sec:gap}.
+
+Mã gốc của bài toán chuẩn không bao giờ bị ghi đè. Mỗi ý tưởng có thư mục chạy
+riêng, mặc định là \texttt{runs/experiments/<idea\_id>/}. Sau mỗi lần chạy, tác
+tử tính bản khác biệt (unified diff) giữa mã gốc và mã đã sửa để lưu vào kết
+quả. Nhờ vậy người duyệt ở cổng kiểm soát thứ hai và Review Agent đều thấy
+chính xác những gì đã thay đổi.
+
+\paragraph{Thực thi trong Sandbox Runner}
+
+Sandbox Runner chạy tệp mã trong một tiến trình Python riêng bằng mô-đun
+\texttt{subprocess}, với thư mục làm việc là thư mục chạy của ý tưởng. Tiến
+trình bị dừng nếu vượt quá thời gian tối đa, mặc định 120 giây. Đầu ra chuẩn
+và lỗi chuẩn được ghi lại, cắt bớt còn tối đa 8\,000 ký tự cho nhật ký và
+4\,000 ký tự cho thông tin lỗi để không làm tràn ngữ cảnh khi đưa lại cho LLM.
+
+Nguyên tắc quan trọng nhất là \emph{số đo chỉ đến từ chương trình}. Sandbox
+Runner chỉ đọc tệp \texttt{metrics.json} được ghi \emph{trong lần chạy hiện
+tại}, xác định bằng thời điểm sửa đổi tệp không sớm hơn thời điểm bắt đầu
+chạy. Một tệp kết quả cũ còn sót lại trong thư mục không được tính, kể cả khi
+chương trình mới bị lỗi. Từ tệp này, chỉ các giá trị số trong đối tượng
+\texttt{metrics} được giữ; các trường cấu hình hoặc giá trị kiểu logic bị loại.
+Các tệp hình ảnh nằm cùng thư mục được đưa vào danh sách sản phẩm.
+
+Mọi tình huống thất bại đều được trả về dưới dạng kết quả với
+\texttt{success = false} thay vì ném ngoại lệ, để vòng lặp chính không bị dừng.
+Bảng~\ref{tab:sandbox-failures} liệt kê các tình huống này.
+
+\begin{table}[htbp]
+\centering
+\caption{Các tình huống thất bại được Sandbox Runner nhận diện.}
+\label{tab:sandbox-failures}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Tình huống} & \textbf{Thông tin lỗi trả về} \\
+\midrule
+Không tìm thấy tệp mã & \texttt{Script not found} \\
+Chạy quá thời gian tối đa & \texttt{TimeoutExpired after ...s} kèm phần nhật ký đã có \\
+Tiến trình kết thúc với mã khác 0 & Nội dung lỗi chuẩn, thường là traceback \\
+Chạy xong nhưng không ghi \texttt{metrics.json} mới & \texttt{did not write a new metrics.json} \\
+\texttt{metrics.json} không phải JSON hợp lệ & \texttt{metrics.json is not valid JSON} \\
+Tệp kết quả tự báo \texttt{success = false} & \texttt{metrics.json reported success=false} \\
+Không có giá trị số nào & \texttt{metrics.json contained no numeric metrics} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Dữ liệu đầu ra}
+
+Bảng~\ref{tab:experiment-result} mô tả các trường của \texttt{ExperimentResult}
+mà hai thành phần điền vào. Đây chính là $E_t$ trong công thức cập nhật ý
+tưởng và là đầu vào của Review Agent.
+
+\begin{table}[htbp]
+\centering
+\caption{Các trường của \texttt{ExperimentResult} do Experiment Agent và Sandbox
+Runner tạo ra.}
+\label{tab:experiment-result}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.4cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Trường} & \textbf{Ý nghĩa} \\
+\midrule
+\texttt{idea\_id} & Định danh ý tưởng được thí nghiệm \\
+\texttt{success} & Chương trình chạy xong và ghi được số đo hợp lệ \\
+\texttt{metrics} & Các số đo đọc từ \texttt{metrics.json} của lần chạy \\
+\texttt{artifacts} & Đường dẫn tới \texttt{metrics.json} và các hình vẽ \\
+\texttt{logs} & Số thứ tự lần chạy, mã thoát và nhật ký đã cắt bớt \\
+\texttt{execution\_time\_seconds} & Thời gian chạy đo từ bên ngoài tiến trình \\
+\texttt{diff\_patch} & Bản khác biệt giữa mã gốc và mã đã chạy \\
+\texttt{error\_traceback} & Thông tin lỗi khi thất bại, rỗng khi thành công \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Hạn chế của hiện thực hiện tại}
+
+Sandbox Runner dùng tiến trình riêng và giới hạn thời gian, nhưng chưa phải
+một môi trường cách ly hoàn chỉnh. Chương trình do LLM sinh ra vẫn dùng chung
+trình thông dịch Python, thư viện và quyền truy cập tệp, mạng của máy chạy.
+Với phạm vi đồ án chuyên ngành, nhóm chấp nhận rủi ro này vì mã chỉ chạy trên
+máy cá nhân và có người duyệt ở cổng kiểm soát. Việc chuyển sang container
+(chẳng hạn Docker) có giới hạn tài nguyên và tắt mạng được để lại cho giai đoạn
+sau. Ngoài ra, giới hạn sửa lỗi hiện đếm theo số lần chạy chứ chưa theo số
+token, nên chưa phản ánh trực tiếp chi phí gọi LLM.
+
+% ---------------------------------------------------------------------------
+
+% ===========================================================================
+% Phụ trách: Nhân  (mục 4.4 trong phân công draft; mở rộng so với outline 4.1–4.4)
+
 
 \subsubsection{Review Agent}
-% TODO [Tuấn]: Describe review_agent.py design / implementation status.
+% TODO [Tuấn]: Describe review\_agent.py design / implementation status.
 
-\subsection{\textbf{Benchmark Templates}}
-% TODO [Nhân]: Describe benchmarks/f_mnist/train.py, benchmarks/toy_diffusion/train.py, and benchmarks/output_contract.py.
+\subsection{Benchmark Templates}
+\label{sec:impl-benchmarks}
+
+Bài toán chuẩn (benchmark) là bài toán được chốt sẵn về dữ liệu, cách đo và
+hướng tốt của số đo. Mọi ý tưởng trong vòng lặp đều chạy trên cùng bài toán và
+được so với cùng một mốc gốc, nên kết quả giữa các vòng có thể so sánh được.
+Nhóm chọn hai bài toán theo năm yêu cầu:
+\begin{enumerate}[label=(\roman*)]
+  \item chạy trên CPU trong một đến hai phút, thấp hơn giới hạn 120 giây của
+    Sandbox Runner;
+  \item có một số đo chính rõ ràng cùng hướng tốt (tăng hay giảm);
+  \item còn dư địa để các ý tưởng cải thiện, tức mốc gốc không quá cao;
+  \item tái lập được bằng cách cố định hạt giống ngẫu nhiên;
+  \item tự ghi kết quả theo một định dạng chung.
+\end{enumerate}
+
+Bài thứ nhất là \emph{Toy Diffusion 2D}, mô hình khuếch tán trên dữ liệu hai
+chiều, cùng loại với một trong các mẫu mã của The AI Scientist. Bài thứ hai là
+\emph{Fashion-MNIST thu gọn}, bài toán phân loại ảnh quen thuộc. Hai bài đại
+diện cho hai dạng bài toán khác nhau (sinh dữ liệu và phân loại) và hai hướng
+số đo ngược nhau, giúp kiểm tra vòng lặp không bị gắn chặt với một loại bài.
+Cả hai được hiện thực bằng PyTorch \citep{paszke2019pytorch}.
+
+\subsubsection{Định dạng đầu ra chung}
+\label{sec:output-contract}
+
+Mô-đun \texttt{benchmarks/output\_contract.py} quy định một định dạng
+\texttt{metrics.json} duy nhất cho mọi bài toán. Hàm ghi kết quả kiểm tra rằng
+số đo chính có mặt trong danh sách số đo, hướng tốt chỉ nhận
+\texttt{minimize} hoặc \texttt{maximize}, và các tệp hình vẽ đã tồn tại trước khi
+ghi. Bảng~\ref{tab:output-contract} mô tả các trường; Đoạn
+mã~\ref{lst:metrics-json} là tệp thực tế của bài Toy Diffusion 2D, đã lược phần
+cấu hình.
+
+\begin{table}[htbp]
+\centering
+\caption{Các trường của tệp \texttt{metrics.json} dùng chung cho hai bài toán.}
+\label{tab:output-contract}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Trường} & \textbf{Ý nghĩa} \\
+\midrule
+\texttt{benchmark} & Tên bài toán: \texttt{toy\_diffusion} hoặc \texttt{f\_mnist} \\
+\texttt{baseline\_name} & Tên cấu hình mốc gốc \\
+\texttt{seed} & Hạt giống ngẫu nhiên \\
+\texttt{success} & Chương trình chạy xong \\
+\texttt{primary\_metric} & Tên số đo chính \\
+\texttt{primary\_goal} & Hướng tốt: \texttt{minimize} hoặc \texttt{maximize} \\
+\texttt{primary\_value} & Giá trị số đo chính \\
+\texttt{metrics} & Tất cả số đo, kiểu số thực \\
+\texttt{elapsed\_seconds} & Thời gian chạy đo bên trong chương trình \\
+\texttt{config} & Cấu hình thí nghiệm \\
+\texttt{artifacts} & Tên các tệp hình vẽ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{lstlisting}[caption={Tệp \texttt{metrics.json} của Toy Diffusion 2D (lược phần \texttt{config}).},label={lst:metrics-json}]
+{
+  "benchmark": "toy_diffusion",
+  "baseline_name": "mlp_ddpm_8gaussians",
+  "seed": 0,
+  "success": true,
+  "primary_metric": "kl_divergence",
+  "primary_goal": "minimize",
+  "primary_value": 1.3865847816904353,
+  "metrics": {
+    "train_loss": 0.38126353174448013,
+    "val_loss": 0.415934506803751,
+    "kl_divergence": 1.3865847816904353
+  },
+  "elapsed_seconds": 2.9921,
+  "config": { ... },
+  "artifacts": ["loss_curve.png", "samples.png"]
+}
+\end{lstlisting}
+
+\subsubsection{Toy Diffusion 2D}
+\label{sec:toy-diffusion}
+
+\paragraph{Dữ liệu.} Dữ liệu là hỗn hợp tám phân phối Gauss đẳng hướng có độ
+lệch chuẩn 0.2, với tâm đặt đều trên đường tròn bán kính 2. Tập huấn luyện có
+4\,096 điểm, tập kiểm định có 1\,024 điểm, mỗi tập được sinh với một hạt giống
+khác nhau.
+
+\paragraph{Mô hình.} Nhóm dùng mô hình khuếch tán khử nhiễu xác suất (DDPM)
+\citep{ho2020ddpm}. Quá trình thuận thêm nhiễu theo
+\begin{equation}
+  x_t = \sqrt{\bar{\alpha}_t}\,x_0 + \sqrt{1-\bar{\alpha}_t}\,\epsilon,
+  \qquad \epsilon \sim \mathcal{N}(0, I),
+  \qquad \bar{\alpha}_t = \prod_{s=1}^{t}(1-\beta_s),
+  \label{eq:ddpm-forward}
+\end{equation}
+với $T = 50$ bước và $\beta_t$ tăng tuyến tính từ $10^{-4}$ đến $0.2$. Mạng
+khử nhiễu $\epsilon_\theta$ là một mạng perceptron nhiều lớp nhận đầu vào ba
+chiều gồm tọa độ $x_t$ và bước thời gian chuẩn hóa $t/(T-1)$, có hai lớp ẩn 128
+nút với hàm kích hoạt SiLU, tổng cộng 17\,282 tham số. Mạng được huấn luyện
+bằng hàm mất mát
+\begin{equation}
+  \mathcal{L} = \mathbb{E}_{x_0, t, \epsilon}
+    \left\lVert \epsilon - \epsilon_\theta(x_t, t) \right\rVert^2
+  \label{eq:ddpm-loss}
+\end{equation}
+trong 1\,500 bước với kích thước lô 256 và bộ tối ưu Adam, tốc độ học
+$10^{-3}$. Sau huấn luyện, 1\,024 điểm được sinh bằng quá trình lấy mẫu
+ngược của DDPM.
+
+\paragraph{Hiệu chỉnh lịch nhiễu.} Phiên bản đầu dùng $\beta_t$ từ $10^{-4}$
+đến $0.02$, giá trị thường dùng cho chuỗi khoảng 1\,000 bước, với $T = 40$,
+250 bước huấn luyện và lớp ẩn 64 nút. Với chuỗi ngắn chỉ vài chục bước, lịch
+này không đưa dữ liệu về gần nhiễu chuẩn ($\bar{\alpha}_T \approx 0.67$), nên
+quá trình lấy mẫu ngược xuất phát từ một phân phối khác với lúc huấn luyện.
+Các điểm sinh ra chỉ là một đám mây không có cấu trúc, với số đo KL khoảng
+2.21. Cấu hình hiện tại nâng $\beta_T$ lên $0.2$, khiến
+$\bar{\alpha}_T \approx 0.0046$, đủ gần nhiễu chuẩn; đồng thời tăng $T$, số bước
+huấn luyện và kích thước lớp ẩn như mô tả ở trên. Sau thay đổi này, các điểm
+sinh ra đã phân bố trên đường tròn của dữ liệu.
+
+\paragraph{Số đo.} Số đo chính là độ phân kỳ Kullback--Leibler giữa phân phối
+dữ liệu và phân phối mẫu sinh, ước lượng trên lưới histogram $32 \times 32$ ô
+phủ vùng $[-4, 4]^2$:
+\begin{equation}
+  D_{\mathrm{KL}}(P \,\Vert\, Q) = \sum_{i} p_i \log\frac{p_i}{q_i},
+  \label{eq:kl}
+\end{equation}
+trong đó $p_i$, $q_i$ là tỉ lệ điểm dữ liệu và điểm sinh rơi vào ô $i$, được
+cộng thêm $10^{-6}$ để tránh chia cho 0. Dữ liệu tham chiếu là 1\,024 điểm
+mới, không trùng với tập huấn luyện. Số đo càng thấp càng tốt. Chương trình
+còn ghi sai số bình phương trung bình của nhiễu trên tập huấn luyện và tập
+kiểm định, cùng hai hình: đường cong mất mát và hình so sánh dữ liệu với mẫu
+sinh.
+
+\subsubsection{Fashion-MNIST thu gọn}
+\label{sec:fmnist}
+
+\paragraph{Dữ liệu.} Fashion-MNIST \citep{xiao2017fashionmnist} gồm ảnh
+xám $28 \times 28$ của 10 loại sản phẩm thời trang, với 60\,000 ảnh huấn luyện
+và 10\,000 ảnh kiểm tra. Để giữ thời gian chạy ngắn, chương trình lấy ngẫu
+nhiên 2\,000 ảnh huấn luyện và 500 ảnh kiểm tra theo hạt giống cố định. Ảnh
+được chuẩn hóa về khoảng $[-1, 1]$.
+
+\paragraph{Mô hình.} Mạng tích chập nhỏ gồm hai khối tích chập $3 \times 3$
+với 16 và 32 bộ lọc, mỗi khối có ReLU và lớp gộp cực đại $2 \times 2$, tiếp
+theo là một lớp ẩn 64 nút và lớp đầu ra 10 lớp. Mạng có 105\,866 tham số, được
+huấn luyện một lượt (epoch) với kích thước lô 64 và Adam, tốc độ học
+$10^{-3}$. Thứ tự xáo trộn dữ liệu cũng được cố định theo hạt giống.
+
+\paragraph{Số đo.} Số đo chính là độ chính xác trên tập kiểm tra, càng cao
+càng tốt. Chương trình còn ghi mất mát entropy chéo trung bình trên tập huấn
+luyện và tập kiểm tra, cùng hai hình: đường cong mất mát theo từng lô và tám dự
+đoán mẫu trên tập kiểm tra.
+
+Cấu hình mốc gốc được đặt nhỏ một cách có chủ đích: một lượt huấn luyện trên
+2\,000 ảnh chưa đủ để mạng hội tụ, nên các ý tưởng như tăng số lượt, thay đổi
+kiến trúc hay chuẩn hóa đều có dư địa để tạo khác biệt đo được.
+Bảng~\ref{tab:benchmark-config} tóm tắt cấu hình của hai bài toán.
+
+\begin{table}[htbp]
+\centering
+\caption{Cấu hình mốc gốc của hai bài toán chuẩn.}
+\label{tab:benchmark-config}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm}
+                             >{\raggedright\arraybackslash}X
+                             >{\raggedright\arraybackslash}X}
+\toprule
+& \textbf{Toy Diffusion 2D} & \textbf{Fashion-MNIST thu gọn} \\
+\midrule
+Loại bài toán & Sinh dữ liệu & Phân loại ảnh \\
+Dữ liệu & 8 cụm Gauss, 4\,096 điểm huấn luyện & 2\,000 ảnh huấn luyện, 500 ảnh kiểm tra \\
+Mô hình & MLP 2 lớp ẩn 128 nút, 17\,282 tham số & CNN 2 khối tích chập, 105\,866 tham số \\
+Huấn luyện & 1\,500 bước, lô 256, Adam $10^{-3}$ & 1 lượt, lô 64, Adam $10^{-3}$ \\
+Số đo chính & \texttt{kl\_divergence} (giảm) & \texttt{test\_accuracy} (tăng) \\
+Số đo phụ & \texttt{train\_loss}, \texttt{val\_loss} & \texttt{train\_loss}, \texttt{test\_loss} \\
+Hình vẽ & \texttt{loss\_curve.png}, \texttt{samples.png} & \texttt{loss\_curve.png}, \texttt{predictions.png} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+% ---------------------------------------------------------------------------
+% Phụ trách: Nhân
 
 \subsection{\textbf{Unit and Integration Testing}}
-% TODO [Cầu + Tuấn + Nhân]: Summarize test suite results:
-% - ExperimentAgent & SandboxRunner: 5 unit tests (tests/test_experiment_sandbox.py).
-% - Planner, IdeaGenerator, NoveltyChecker & ArxivSearch: 37 unit tests (mocked LLM & arXiv).
-% - Live LLMClient verification with gemini-3.8-flash.
+\label{sec:testing}
+
+\subsubsection{Planner, Idea Generator, and Novelty Checker}
+% TODO [Tuấn]: 37 unit tests (mocked LLM and arXiv) and live LLMClient verification.
+
+\subsubsection{Experiment Agent and Sandbox Runner}
+\label{sec:test-experiment}
+
+Năm kiểm thử đơn vị trong \texttt{tests/test\_experiment\_sandbox.py} kiểm tra
+Sandbox Runner và Experiment Agent một cách độc lập với các tác tử khác. Ý
+tưởng đầu vào được đọc từ tệp giả lập \texttt{tests/fixtures/mock\_idea.json}.
+Thay cho LLM thật, kiểm thử dùng một đối tượng trả lời theo kịch bản định sẵn,
+nên không cần khóa API và kết quả không phụ thuộc vào mô hình.
+Bảng~\ref{tab:unit-tests-experiment} mô tả từng kiểm thử.
+
+\begin{table}[htbp]
+\centering
+\caption{Các kiểm thử đơn vị của Experiment Agent và Sandbox Runner.}
+\label{tab:unit-tests-experiment}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.9cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Kiểm thử} & \textbf{Điều được kiểm tra} \\
+\midrule
+\texttt{test\_success\_reads\_nested\_metrics}
+  & Đọc đúng số đo trong đối tượng \texttt{metrics}, bỏ trường không phải số đo,
+    thu được hình vẽ và nhật ký \\
+\texttt{test\_runtime\_error\_is\_captured}
+  & Chương trình lỗi trả về \texttt{success = false}; tệp kết quả cũ trong thư
+    mục không bị tính \\
+\texttt{test\_timeout\_does\_not\_raise}
+  & Chương trình chạy quá 1 giây bị dừng và trả về lỗi \texttt{TimeoutExpired}
+    thay vì ném ngoại lệ \\
+\texttt{test\_repairs\_once\_using\_mock\_idea}
+  & Bản mã đầu lỗi, nhật ký lỗi được đưa lại cho LLM, bản sửa chạy được và số
+    đo đúng giá trị mong đợi \\
+\texttt{test\_stops\_after\_three\_repairs}
+  & LLM luôn trả mã lỗi; tác tử dừng sau đúng bốn lần chạy (một bản đầu và ba
+    lần sửa) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Cả năm kiểm thử đều đạt khi chạy bằng lệnh
+\texttt{python -m unittest tests.test\_experiment\_sandbox -v} từ thư mục
+\texttt{ai-scientist}, tổng thời gian khoảng 1.4 giây.

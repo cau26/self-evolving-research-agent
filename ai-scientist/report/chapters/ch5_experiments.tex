@@ -1,20 +1,161 @@
 \section{Experiments and Results}
-% Owners: Nhân (5.2), Cầu + Tuấn (5.1, 5.3, 5.4)
+\label{sec:experiments}
+% Owners: Tuấn/Cầu (5.1), Nhân (5.2), nhóm (5.3, 5.4)
 
 \subsection{\textbf{Experimental Setup}}
-% TODO [Cầu]: Hardware environment (local CPU/GPU), LLM model configuration (gemini-3.8-flash),
-% sandbox constraints (120s timeout), and evaluation metrics.
+% TODO [Tuấn]: LLM configuration, prompt parameters, and evaluation criteria.
 
 \subsection{\textbf{Benchmark Baseline Results}}
-% TODO [Nhân]: Present baseline measurements and figures from benchmarks/*/baseline_out/:
-% - Fashion-MNIST: metrics.json, loss_curve.png, predictions.png.
-% - Toy Diffusion 2D: metrics.json, loss_curve.png, samples.png.
+\label{sec:baseline-results}
+
+Mục này trình bày số đo mốc gốc của hai bài toán chuẩn đã mô tả ở
+Mục~\ref{sec:impl-benchmarks}. Đây là kết quả của mã do nhóm viết tay, chưa có
+sự tham gia của tác tử. Mọi ý tưởng trong vòng lặp nghiên cứu sẽ được so với các
+số này.
+
+\subsubsection{Điều kiện chạy}
+
+Hai chương trình được chạy trên CPU của máy tính cá nhân, dùng Python 3.10.11
+và PyTorch 2.14.1 bản dành cho CPU, với hạt giống ngẫu nhiên bằng 0. Mỗi bài
+toán được chạy bằng một lệnh từ thư mục \texttt{ai-scientist}:
+\begin{lstlisting}
+python benchmarks/toy_diffusion/train.py
+python benchmarks/f_mnist/train.py
+\end{lstlisting}
+Kết quả được ghi vào thư mục \texttt{baseline\_out/} của từng bài toán.
+
+\subsubsection{Số đo}
+
+Bảng~\ref{tab:baseline-metrics} tổng hợp nội dung hai tệp \texttt{metrics.json}.
+
+\begin{table}[htbp]
+\centering
+\caption{Số đo mốc gốc của hai bài toán chuẩn (hạt giống 0). Dấu
+$\downarrow$ chỉ số đo càng thấp càng tốt, dấu $\uparrow$ chỉ số đo càng cao càng
+tốt.}
+\label{tab:baseline-metrics}
+\small
+\setstretch{1.1}
+\begin{tabular}{llrl}
+\toprule
+\textbf{Bài toán} & \textbf{Số đo} & \textbf{Giá trị} & \textbf{Vai trò} \\
+\midrule
+\multirow{3}{*}{Toy Diffusion 2D}
+  & \texttt{kl\_divergence} $\downarrow$ & \textbf{1.387} & Số đo chính \\
+  & \texttt{train\_loss} $\downarrow$    & 0.381 & Số đo phụ \\
+  & \texttt{val\_loss} $\downarrow$      & 0.416 & Số đo phụ \\
+\midrule
+\multirow{3}{*}{Fashion-MNIST thu gọn}
+  & \texttt{test\_accuracy} $\uparrow$   & \textbf{0.688} & Số đo chính \\
+  & \texttt{train\_loss} $\downarrow$    & 1.668 & Số đo phụ \\
+  & \texttt{test\_loss} $\downarrow$     & 0.968 & Số đo phụ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Thời gian chạy đo bên trong chương trình là khoảng 3 giây cho Toy Diffusion 2D
+và dưới 2.1 giây cho Fashion-MNIST khi dữ liệu đã có sẵn trên máy. Lần chạy
+đầu tiên của Fashion-MNIST mất khoảng 20 giây vì phải tải dữ liệu. Cả hai đều
+thấp hơn nhiều so với giới hạn 120 giây của Sandbox Runner, nên các ý tưởng
+có thể tăng khối lượng tính toán vài chục lần mà vẫn nằm trong giới hạn.
+
+\subsubsection{Toy Diffusion 2D}
+
+Hình~\ref{fig:toy-diffusion} trình bày đường cong mất mát và mẫu sinh của mô
+hình mốc gốc. Mất mát trên tập kiểm định giảm nhanh từ khoảng 0.92 xuống dưới
+0.5 trong 200 bước đầu, sau đó dao động quanh 0.4--0.45 và bám sát mất mát
+huấn luyện, cho thấy mô hình chưa quá khớp. Các điểm sinh ra đã
+nằm trên đường tròn bán kính 2 của dữ liệu, nhưng chưa tách thành tám cụm riêng
+biệt mà trải đều dọc vòng tròn. Đây là lý do số đo KL vẫn ở mức 1.387: phân
+phối mẫu đúng về hình dạng tổng thể nhưng sai về mật độ cục bộ. Khoảng cách
+này là dư địa rõ ràng cho các ý tưởng như tăng số bước huấn luyện, đổi lịch
+nhiễu hay thay kiến trúc mạng khử nhiễu.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{toy_diffusion_loss_curve.png}
+  \caption{Đường cong mất mát}
+  \label{fig:toy-diffusion-loss}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{toy_diffusion_samples.png}
+  \caption{Dữ liệu (trái) và mẫu sinh (phải)}
+  \label{fig:toy-diffusion-samples}
+\end{subfigure}
+\caption{Kết quả mốc gốc của Toy Diffusion 2D.}
+\label{fig:toy-diffusion}
+\end{figure}
+
+\subsubsection{Fashion-MNIST thu gọn}
+
+Hình~\ref{fig:fmnist} trình bày đường cong mất mát theo từng lô và tám dự đoán
+mẫu. Độ chính xác trên tập kiểm tra đạt 0.688. Mất mát huấn luyện trong
+Bảng~\ref{tab:baseline-metrics} (1.668) cao hơn mất mát kiểm tra (0.968) vì đây
+là giá trị trung bình trên toàn bộ lượt huấn luyện, bao gồm các lô đầu tiên khi
+trọng số còn ngẫu nhiên; mất mát kiểm tra được đo sau khi huấn luyện xong.
+Đường cong ở Hình~\ref{fig:fmnist-loss} giảm từ khoảng 2.3 xuống khoảng 1.0
+qua 32 lô và vẫn còn xu hướng giảm ở cuối lượt, cho thấy mô hình chưa hội tụ.
+Trong
+tám ảnh mẫu, mô hình nhầm một áo len (Pullover) thành áo khoác (Coat), một cặp
+lớp có hình dạng gần nhau trong bộ dữ liệu.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.44\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{fmnist_loss_curve.png}
+  \caption{Đường cong mất mát theo lô}
+  \label{fig:fmnist-loss}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.54\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{fmnist_predictions.png}
+  \caption{Tám dự đoán mẫu trên tập kiểm tra}
+  \label{fig:fmnist-predictions}
+\end{subfigure}
+\caption{Kết quả mốc gốc của Fashion-MNIST thu gọn.}
+\label{fig:fmnist}
+\end{figure}
+
+Độ chính xác 0.688 thấp hơn nhiều so với mức mà một mạng tích chập nhỏ có thể
+đạt khi được huấn luyện đầy đủ trên Fashion-MNIST. Đây là chủ đích của thiết
+kế: mốc gốc cần đủ thấp để các ý tưởng như tăng số lượt huấn luyện, thêm
+chuẩn hóa theo lô hay tăng cường dữ liệu tạo ra khác biệt đo được trong giới
+hạn thời gian.
+
+\subsubsection{Cách dùng mốc gốc trong vòng lặp}
+
+Hai bài toán có hướng số đo ngược nhau, nên mức cải thiện của một ý tưởng được
+quy về cùng một quy ước: giá trị dương nghĩa là tốt hơn mốc gốc. Với số đo
+chính $m$ của ý tưởng và $m_0$ của mốc gốc,
+\begin{equation}
+  \Delta =
+  \begin{cases}
+    m - m_0, & \text{nếu số đo cần tăng (\texttt{maximize})},\\
+    m_0 - m, & \text{nếu số đo cần giảm (\texttt{minimize})}.
+  \end{cases}
+  \label{eq:delta}
+\end{equation}
+Trường \texttt{primary\_goal} trong \texttt{metrics.json} cho biết trường hợp nào
+được áp dụng, nên Review Agent không cần biết trước bài toán là gì.
+
+\subsubsection{Hạn chế của kết quả mốc gốc}
+
+Thứ nhất, mỗi bài toán mới được chạy với một hạt giống, nên chưa có độ lệch
+chuẩn giữa các lần chạy. Khi đánh giá ý tưởng, một khác biệt nhỏ có thể chỉ là
+dao động ngẫu nhiên; nhóm dự kiến chạy mốc gốc với nhiều hạt giống trước khi
+so sánh. Thứ hai, số đo KL được ước lượng trên lưới histogram nên phụ thuộc vào
+kích thước ô và số mẫu. Thứ ba, tập kiểm tra 500 ảnh của Fashion-MNIST là nhỏ:
+mỗi ảnh đoán đúng hay sai làm độ chính xác thay đổi 0.002.
+
 
 \subsection{\textbf{End-to-End Loop Execution and Preliminary Findings}}
-% TODO [Cầu + Tuấn + Nhân]:
-% - For 30/11 Draft: Report module-level integration status and sample outputs (Planner -> IdeaGenerator -> NoveltyChecker).
-% - For 06/12 Final: Present full local Baseline end-to-end run logs, metrics evolution across iterations, and cost/time stats.
+\label{sec:e2e-results}
+% TODO [Nhân + nhóm, 02/12--03/12]: local 2--3 iteration run on Fashion-MNIST; logs and metrics.
 
 \subsection{\textbf{Discussion and Limitations}}
-% TODO [Cầu]: Discuss current MVP limitations (CPU compute ceiling, 3-abstract novelty scope,
-% and pending full 8-parameter ablation evaluation).
+\label{sec:limitations}
+% TODO [Nhân + nhóm, 02/12--03/12]: limitations of the end-to-end run.
