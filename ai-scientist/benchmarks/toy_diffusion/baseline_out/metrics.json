@@ -1,0 +1,34 @@
+{
+  "benchmark": "toy_diffusion",
+  "baseline_name": "mlp_ddpm_8gaussians",
+  "seed": 0,
+  "success": true,
+  "primary_metric": "kl_divergence",
+  "primary_goal": "minimize",
+  "primary_value": 1.3865847816904353,
+  "metrics": {
+    "train_loss": 0.38126353174448013,
+    "val_loss": 0.415934506803751,
+    "kl_divergence": 1.3865847816904353
+  },
+  "elapsed_seconds": 2.9921,
+  "config": {
+    "seed": 0,
+    "device": "cpu",
+    "timesteps": 50,
+    "final_alpha_bar": 0.00461611058562994,
+    "train_steps": 1500,
+    "batch_size": 256,
+    "hidden": 128,
+    "lr": 0.001,
+    "n_train": 4096,
+    "n_val": 1024,
+    "n_samples": 1024,
+    "n_modes": 8,
+    "mode_std": 0.2
+  },
+  "artifacts": [
+    "loss_curve.png",
+    "samples.png"
+  ]
+}

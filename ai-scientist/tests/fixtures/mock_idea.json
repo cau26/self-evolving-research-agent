@@ -1,0 +1,10 @@
+{
+  "id": "idea_mock_001",
+  "title": "Mock: tăng hằng số accuracy",
+  "hypothesis": "Đổi TARGET từ 0.10 lên 0.80 làm test_accuracy tăng.",
+  "rationale": "Dữ liệu giả để test Experiment Agent, không gọi API.",
+  "observable_prediction": "metrics.test_accuracy bằng 0.80",
+  "code_changes_plan": "Gán TARGET = 0.80 và vẫn ghi metrics.json.",
+  "parent_idea_id": null,
+  "iteration": 1
+}

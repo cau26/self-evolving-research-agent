@@ -1,0 +1,30 @@
+{
+  "benchmark": "f_mnist",
+  "baseline_name": "small_cnn_1epoch",
+  "seed": 0,
+  "success": true,
+  "primary_metric": "test_accuracy",
+  "primary_goal": "maximize",
+  "primary_value": 0.688,
+  "metrics": {
+    "train_loss": 1.6682787075042724,
+    "test_loss": 0.9682996292114258,
+    "test_accuracy": 0.688
+  },
+  "elapsed_seconds": 0.8192,
+  "config": {
+    "seed": 0,
+    "device": "cpu",
+    "dataset": "FashionMNIST",
+    "n_train": 2000,
+    "n_test": 500,
+    "batch_size": 64,
+    "epochs": 1,
+    "lr": 0.001,
+    "normalization": "mean=0.5,std=0.5"
+  },
+  "artifacts": [
+    "loss_curve.png",
+    "predictions.png"
+  ]
+}
