@@ -2,18 +2,18 @@
 \section{Background and Related Work}
 \label{sec:background}
 
-Chương này trình bày nền tảng kỹ thuật mà hệ thống của nhóm sử dụng và tổng
+\textit{Chương này trình bày nền tảng kỹ thuật mà hệ thống của nhóm sử dụng và tổng
 hợp kết quả khảo sát ba hệ thống nghiên cứu tự động tiêu biểu. Mục
 \ref{sec:preliminaries} giới thiệu tác tử dựa trên mô hình ngôn ngữ lớn, thư
 viện LangChain và kỹ thuật tìm kiếm cây. Mục \ref{sec:survey} tóm lược The AI
 Scientist, Agent Laboratory và The AI Scientist-v2. Mục \ref{sec:gap} so sánh
-ba hệ thống và chỉ ra khoảng trống mà đồ án hướng tới.
+ba hệ thống và chỉ ra khoảng trống mà đồ án hướng tới.}
 
 % ===========================================================================
-\subsection{Kiến thức nền tảng}
+\subsection{\textbf{Preliminaries}}
 \label{sec:preliminaries}
 
-\subsubsection{Tác tử dựa trên mô hình ngôn ngữ lớn}
+\subsubsection{LLM-Based Agents}
 \label{sec:llm-agents}
 
 Mô hình ngôn ngữ lớn (Large Language Model, LLM) nhận một chuỗi văn bản và
@@ -39,7 +39,7 @@ thường chia công việc cho nhiều tác tử chuyên trách, mỗi tác t�
 công cụ và định dạng đầu ra riêng. Hệ thống của nhóm đi theo hướng này với
 năm tác tử được mô tả ở Chương~\ref{sec:method}.
 
-\subsubsection{LangChain và đầu ra có cấu trúc}
+\subsubsection{LangChain and Structured Output}
 \label{sec:langchain}
 
 LangChain \citep{chase2022langchain} là thư viện mã nguồn mở cung cấp một
@@ -56,7 +56,7 @@ hình nền (Gemini, DeepSeek hoặc các API tương thích OpenAI) bằng tệ
 hình mà không phải sửa mã của từng tác tử. Chi tiết được trình bày ở
 Chương~\ref{sec:impl}.
 
-\subsubsection{Tìm kiếm cây trên không gian lời giải}
+\subsubsection{Tree Search over Solution Space}
 \label{sec:tree-search}
 
 Thay vì sinh một lời giải duy nhất rồi sửa dần theo một đường thẳng, tìm kiếm
@@ -95,7 +95,7 @@ rộng bằng ba toán tử viết nháp, sửa lỗi và cải tiến, và đư
 The AI Scientist-v2 ở Mục~\ref{sec:survey-v2}.
 
 % ===========================================================================
-\subsection{Khảo sát các hệ thống nghiên cứu tự động}
+\subsection{\textbf{Survey of Automated Research Systems}}
 \label{sec:survey}
 
 Ba hệ thống dưới đây được trình bày theo thứ tự công bố. Mỗi hệ thống được mô
@@ -222,7 +222,7 @@ giả thuyết. Ngoài ra, kết quả đạt được ở mức workshop chứ 
 chính, và số lượng bản thảo được bình duyệt còn rất nhỏ.
 
 % ===========================================================================
-\subsection{Phân tích so sánh và khoảng trống nghiên cứu}
+\subsection{\textbf{Comparative Analysis and Research Gap}}
 \label{sec:gap}
 
 Bảng~\ref{tab:survey-compare} đặt ba hệ thống cạnh nhau theo các khâu của chu
@@ -266,7 +266,7 @@ Từ bảng so sánh, nhóm rút ra bốn khoảng trống mà đồ án hướn
 lặp, nhưng vòng lặp đó nằm ở tầng mã nguồn: sửa lỗi, cải tiến chương trình hay
 chỉnh bài viết. Chưa hệ thống nào hiện thực trọn vẹn việc dùng kết quả thí
 nghiệm và nhận xét phản biện để sinh ra một giả thuyết mới, tức hàm cập nhật
-$I_{t+1} = f(I_t, L_t, E_t, R_t)$ được nêu ở Chương~\ref{sec:intro}. Ở
+$I_{t+1} = f(I_t, L_t, E_t, R_t)$ sẽ được hình thức hóa ở Chương~\ref{sec:method}. Ở
 The AI Scientist, vòng lặp này mới được nêu như một khả năng; ở Agent
 Laboratory, ý tưởng do con người quyết định; ở The AI Scientist-v2, giả thuyết
 được cố định trước khi cây tìm kiếm bắt đầu.
@@ -289,7 +289,7 @@ vòng, hệ thống cần ghi nhớ hướng nào đã thử, vì sao thất b�
 đã được kiểm chứng để không lặp lại sai lầm. Các hệ thống được khảo sát chưa
 tổ chức thông tin này thành một bộ nhớ có cấu trúc dùng xuyên suốt các vòng.
 
-Chương~\ref{sec:method} trình bày cách nhóm giải quyết các khoảng trống này
+Nhìn chung, chưa hệ thống nào giải quyết trọn vẹn cả ba mục tiêu đã xác lập ở Chương~\ref{sec:intro}. Chương~\ref{sec:method} trình bày cách nhóm giải quyết các khoảng trống này
 bằng vòng lặp tự tiến hóa bổ sung bộ nhớ tích lũy, mục tiêu bất biến, chẩn
 đoán nguyên nhân và chiến lược tìm kiếm, đồng thời giữ một vòng lặp cơ sở bốn
 tham số để đối chứng.

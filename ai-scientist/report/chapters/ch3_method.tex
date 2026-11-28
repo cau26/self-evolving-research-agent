@@ -2,29 +2,176 @@
 \label{sec:method}
 % Owner: Cầu
 
-\subsection{\textbf{Requirements Analysis and Evaluation Criteria}}
-% TODO [Cầu]:
-% - Functional Requirements: Planning, Hypothesis Generation & Novelty Check, Code Mutation & Sandbox Execution,
-%   Scientific Review & Root-Cause Diagnosis, Tree Storage & Co-pilot Human Checkpoints.
-% - Non-Functional Requirements: Sandbox isolation (timeout, no network), Reproducibility (seed, diff, JSON logs),
-%   Low API cost (free/low-cost LLMs).
-% - 6 Evaluation Criteria: Novelty, Research Quality, Experiment Success, Reproducibility, Cost, Time.
+\textit{Chương này chuyển hóa ba mục tiêu đã xác lập ở Chương~\ref{sec:intro} và các khoảng trống nghiên cứu từ Chương~\ref{sec:background} thành thiết kế hệ thống hoàn chỉnh theo hướng tiếp cận từ trên xuống (Top-Down). Mục~3.1 phân tích bốn nhóm yêu cầu kỹ thuật gồm yêu cầu chức năng, phi chức năng, dữ liệu và các ràng buộc vận hành. Mục~3.2 hình thức hóa bài toán đối sánh giữa vòng lặp cơ sở bốn tham số và vòng lặp tự tiến hóa mở rộng tám tham số nhằm khắc phục hiệu ứng domino. Cuối cùng, Mục~3.3 trình bày kiến trúc tổng thể năm thành phần, ba điểm kiểm soát có sự tham gia của con người (Co-pilot), luồng dữ liệu và vòng đời nút trong cây nghiên cứu.}
 
+% ===========================================================================
+\subsection{\textbf{Requirements Analysis}}
+\label{sec:requirements}
+
+\subsubsection{Functional Requirements}
+Để đáp ứng ba mục tiêu cốt lõi ở Mục~1.2, hệ thống phải thực hiện đầy đủ năm nhóm chức năng sau:
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Lập kế hoạch và neo mục tiêu (Planning):} Chuyển yêu cầu nghiên cứu thô của người dùng thành một kế hoạch có cấu trúc gồm mục tiêu bất biến, bài toán chuẩn, mốc số liệu gốc và các ràng buộc tài nguyên (gắn với Mục tiêu~1).
+    \item \textbf{Sinh giả thuyết và kiểm tra tính mới (Idea Generation \& Novelty Check):} Sinh nhiều giả thuyết kèm dự đoán định lượng đo đạc được, lọc trùng lặp nội bộ và truy vấn tài liệu khoa học thật từ arXiv để đối chiếu tính mới trước khi thử nghiệm (gắn với Mục tiêu~2).
+    \item \textbf{Biến đổi mã nguồn và thực thi cách ly (Code Mutation \& Sandbox Execution):} Sinh hoặc chỉnh sửa mã nguồn thí nghiệm từ mã gốc của bài toán chuẩn, chạy trong tiến trình cô lập với giới hạn thời gian và cơ chế tự sửa lỗi có kiểm soát, chỉ trích xuất số liệu từ tệp kết quả do chương trình ghi ra (gắn với Mục tiêu~2 và Mục tiêu~3).
+    \item \textbf{Phản biện khoa học và chẩn đoán nguyên nhân (Review \& Root-Cause Diagnosis):} Đánh giá kết quả thực nghiệm dựa trên bằng chứng đo được, kết hợp phân loại nguyên nhân thất bại để tách biệt lỗi lập trình với giả thuyết khoa học sai (gắn với Mục tiêu~1 và Mục tiêu~3).
+    \item \textbf{Điều phối vòng lặp, lưu trữ lịch sử và kiểm soát Co-pilot:} Quản lý ngân sách truy vấn/thí nghiệm, lưu toàn bộ lịch sử từng vòng lặp dưới dạng tệp JSON có thứ tự, cập nhật bộ nhớ tích lũy và hỗ trợ các điểm dừng để người dùng thẩm định ở chế độ Co-pilot (gắn với Mục tiêu~1 và Mục tiêu~3).
+\end{enumerate}
+
+\subsubsection{Non-Functional Requirements}
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{An toàn thực thi (Sandbox Isolation):} Mã nguồn do LLM sinh ra không được phép ghi đè mã gốc của bài toán chuẩn; mỗi thí nghiệm chạy trong thư mục riêng, có giới hạn thời gian chạy (mặc định 120~giây) và bắt mọi ngoại lệ để không làm sập vòng lặp chính.
+    \item \textbf{Khả năng tái lập (Reproducibility):} Cố định hạt giống ngẫu nhiên cho bài toán chuẩn, lưu đầy đủ bản khác biệt mã nguồn (unified diff), cấu hình chạy, nhật ký thực thi và bản ghi JSON của từng vòng lặp.
+    \item \textbf{Tiết kiệm chi phí (Cost Efficiency):} Giao tiếp LLM thông qua lớp trừu tượng dùng chung cho phép chuyển đổi linh hoạt các mô hình nhẹ/chi phí thấp (như Gemini~3.8~Flash, Gemini~4~Neon/Hydrogen, DeepSeek hoặc các mô hình mã nguồn mở chạy cục bộ qua Ollama), đồng thời kiểm soát số lần gọi LLM, số lượt truy vấn arXiv và số lần tự sửa lỗi.
+    \item \textbf{Tính mô-đun (Modularity):} Tách biệt hoàn toàn các tác tử thông qua lược đồ dữ liệu chuẩn hóa (Pydantic v2), giúp thay thế hoặc nâng cấp từng thành phần (ví dụ nâng cấp chiến lược chọn nút hoặc chuyển Sandbox sang Docker) mà không phá vỡ giao diện chung.
+\end{itemize}
+
+\subsubsection{Data Requirements}
+Dữ liệu đầu vào của hệ thống gồm: (i) yêu cầu nghiên cứu từ người dùng, (ii) tệp cấu hình vòng lặp và mô hình ngôn ngữ (YAML), (iii) mã nguồn mẫu của bài toán chuẩn (`Fashion-MNIST` hoặc `Toy Diffusion 2D`), và (iv) bản tóm tắt bài báo khoa học trả về từ arXiv API. Dữ liệu đầu ra của mỗi vòng lặp được lưu trữ bền vững trên đĩa gồm: bản ghi `IterationRecord` (JSON), cấu trúc nút cây `TreeNode` (JSON), tệp `metrics.json`, bản vá `diff_patch` và các biểu đồ trực quan hóa (PNG).
+
+\subsubsection{Constraints}
+Trong phạm vi Đồ án Chuyên ngành (ĐACN), hệ thống vận hành dưới bốn ràng buộc thực tế: (1) chạy kiểm chứng trên CPU máy cá nhân; (2) thời gian thực thi mỗi lần chạy thí nghiệm $\le 120$~giây; (3) mỗi lượt kiểm tra tính mới chỉ truy vấn tối đa 3~bản tóm tắt arXiv (không tải toàn văn PDF) với thời gian chờ tối đa 30~giây; và (4) số lần tự sửa lỗi tối đa cho mỗi ý tưởng là $K = 3$ (tổng cộng tối đa 4~lần chạy).
+
+% ===========================================================================
 \subsection{\textbf{Problem Formulation: Baseline vs. Self-Evolving Loop}}
-% TODO [Cầu]: Present the two formulations side-by-side:
-% 1. Baseline Loop (4 parameters): I_{t+1} = f(I_t, L_t, E_t, R_t) -- explain Markovian limitation & domino effect.
-% 2. Proposed Self-Evolving Loop (8+ parameters):
-%    I_{t+1} = f(I_t, L_t, E_t, R_t, M_t, G, D_t, O_t, [B_t])
-%    Define each new anti-domino variable:
-%    - G: Invariant Goal & Baseline anchor (prevents semantic drift)
-%    - M_t: Cumulative Memory & Failure Archive (prevents duplicate errors)
-%    - D_t: Causal Diagnosis (separates code bugs from flawed hypotheses)
-%    - O_t: Evolution Operator (LOCAL_MUTATION, PARADIGM_SHIFT, BACKTRACK, EXPLOIT_BEST, DEBUG_REPAIR)
-%    - B_t: Budget State (reserved interface)
+\label{sec:formulation}
 
-\subsection{\textbf{System Architecture and Agent Design}}
-% TODO [Cầu]:
-% - Overall 5-component architecture diagram (export from Mermaid to graphics/).
-% - 3 Co-pilot Human Checkpoint Gates (Gate 1: Hypothesis, Gate 2: Experiment Code, Gate 3: Review/Steering).
-% - Unified Pydantic v2 Data Contracts (ResearchPlan, ResearchIdea, NoveltyAssessment, ExperimentResult,
-%   Review, CausalDiagnosis, CumulativeMemory, EvolutionOperator, BudgetState, TreeNode).
+Để đánh giá khách quan hiệu quả của cơ chế chống hiệu ứng domino (Mục tiêu~1), nhóm hình thức hóa bài toán thành hai phiên bản vòng lặp đối sánh nhau trong cùng một khung dữ liệu.
+
+\subsubsection{Baseline Formulation (4 Parameters)}
+Các hệ thống vòng kín sơ khai cập nhật ý tưởng ở vòng $t+1$ chỉ dựa trên thông tin tức thời của vòng $t$:
+\begin{equation}
+  I_{t+1}^{\text{baseline}} = f_{\text{base}}(I_t, L_t, E_t, R_t),
+  \label{eq:baseline-loop}
+\end{equation}
+trong đó $I_t$ là giả thuyết ở vòng $t$, $L_t$ là tri thức đối chiếu từ tài liệu, $E_t$ là bằng chứng thực nghiệm (số đo và nhật ký) và $R_t$ là nhận xét phản biện. Vì mang tính Markov ngắn hạn (chỉ nhìn bước ngay trước đó), công thức~(\ref{eq:baseline-loop}) dễ gây ra ba dạng sai lệch dây chuyền (\emph{hiệu ứng domino}):
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Trôi dạt khỏi mục tiêu gốc:} Sau nhiều vòng tinh chỉnh nối tiếp, giả thuyết dần lệch khỏi bài toán ban đầu vì không có điểm neo mục tiêu cố định.
+    \item \textbf{Lặp lại hướng đi thất bại:} Không có bộ nhớ tích lũy nên hệ thống có thể đề xuất lại các kỹ thuật hoặc siêu tham số từng thất bại ở các vòng trước.
+    \item \textbf{Đánh đồng lỗi mã nguồn với giả thuyết sai:} Khi $E_t$ thất bại do lỗi cú pháp hoặc thiếu thư viện, hàm cập nhật ngắn hạn dễ kết luận nhầm rằng ý tưởng $I_t$ sai và vứt bỏ một giả thuyết tốt.
+\end{enumerate}
+
+\subsubsection{Proposed Self-Evolving Formulation (8+ Parameters)}
+Để khắc phục trực tiếp ba sai lệch trên, nhóm đề xuất mở rộng hàm cập nhật ý tưởng lên tám tham số chính (cùng giao diện ngân sách dự phòng $B_t$):
+\begin{equation}
+  I_{t+1}^{\text{proposed}} = f_{\text{ours}}(I_t, L_t, E_t, R_t, M_t, G, D_t, \mathcal{O}_t, [B_t]),
+  \label{eq:proposed-loop}
+\end{equation}
+trong đó vai trò của từng biến được tổng hợp trong Bảng~\ref{tab:formulation-params}.
+
+\begin{table}[htbp]
+\centering
+\caption{Định nghĩa các tham số trong vòng lặp tự tiến hóa đề xuất.}
+\label{tab:formulation-params}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.6cm}
+                             >{\raggedright\arraybackslash}p{4.0cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Ký hiệu} & \textbf{Tên thành phần} & \textbf{Vai trò trong chống hiệu ứng domino \& kiểm soát vòng lặp} \\
+\midrule
+$I_t$ & Giả thuyết hiện tại & Giả thuyết khoa học và dự đoán định lượng kiểm chứng được ở vòng $t$. \\
+$L_t$ & Tri thức tài liệu & Kết quả đối chiếu tính mới từ arXiv kèm danh sách bài báo tham chiếu thật. \\
+$E_t$ & Bằng chứng thực nghiệm & Số đo định lượng từ \texttt{metrics.json}, nhật ký chạy, biểu đồ và diff mã nguồn. \\
+$R_t$ & Phản biện khoa học & Điểm đánh giá đa chiều, trạng thái xác nhận giả thuyết và gợi ý bước tiếp theo. \\
+$G$ & Mục tiêu bất biến & Kế hoạch nghiên cứu gốc và mốc số liệu baseline $B_0$, ngăn trôi dạt ngữ nghĩa. \\
+$M_t$ & Bộ nhớ tích lũy & Lưu các hướng đã thất bại, phát hiện đã kiểm chứng và trạng thái tốt nhất qua các vòng $0 \dots t-1$. \\
+$D_t$ & Chẩn đoán nguyên nhân & Phân loại lỗi (\texttt{SYNTAX\_OR\_RUNTIME\_BUG}, \texttt{UNDER\_TUNED\_HYPERPARAMS}, \texttt{FLAWED\_HYPOTHESIS}, \dots) để tách lỗi code khỏi lỗi giả thuyết. \\
+$\mathcal{O}_t$ & Toán tử tiến hóa & Chỉ thị điều hướng cây tìm kiếm (\texttt{LOCAL\_MUTATION}, \texttt{PARADIGM\_SHIFT}, \texttt{BACKTRACK}, \texttt{EXPLOIT\_BEST}, \texttt{DEBUG\_REPAIR}). \\
+$B_t$ & Trạng thái ngân sách & Giao diện theo dõi số vòng lặp còn lại, lượt gọi LLM và số lần thí nghiệm. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Về lộ trình hiện thực hai giai đoạn: trong ĐACN, toàn bộ lược đồ dữ liệu cho cả công thức~(\ref{eq:baseline-loop}) và~(\ref{eq:proposed-loop}) đã được thiết kế thống nhất, đồng thời luồng \texttt{baseline} cùng cơ chế bộ nhớ tích lũy $M_t$, neo mục tiêu $G$ và kiểm soát ngân sách $B_t$ của chế độ \texttt{proposed} đã được hiện thực chạy End-to-End. Việc kích hoạt đầy đủ chẩn đoán $D_t$, các toán tử mở rộng cây $\mathcal{O}_t$ và thực nghiệm đối sánh diện rộng trên Cloud GPU thuộc phạm vi ĐATN.
+
+% ===========================================================================
+\subsection{\textbf{System Design}}
+\label{sec:design}
+
+\subsubsection{System Architecture Overview}
+Hệ thống được thiết kế theo kiến trúc mô-đun xoay quanh năm khối xử lý chính và ba điểm kiểm soát có sự tham gia của con người (Co-pilot Human Checkpoints), được kết nối chặt chẽ bởi lớp hợp đồng dữ liệu Pydantic v2 dùng chung. Hình~\ref{fig:system-architecture} minh họa kiến trúc tổng thể cùng ba lớp hạ tầng dùng chung bên dưới, và Bảng~\ref{tab:architecture-overview} tóm tắt trách nhiệm cũng như ánh xạ của từng thành phần tới ba mục tiêu của đồ án.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{system_architecture.png}
+\caption{Kiến trúc tổng thể năm thành phần và ba lớp hạ tầng dùng chung của hệ thống.}
+\label{fig:system-architecture}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Kiến trúc năm thành phần và ánh xạ tới các mục tiêu của đề tài.}
+\label{tab:architecture-overview}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.0cm}
+                             >{\raggedright\arraybackslash}X
+                             >{\raggedright\arraybackslash}p{2.5cm}}
+\toprule
+\textbf{Thành phần / Trạm kiểm soát} & \textbf{Chức năng chính} & \textbf{Mục tiêu đáp ứng} \\
+\midrule
+Planner \& Idea/Novelty & Lập kế hoạch $G$, sinh giả thuyết $I_t$ kèm dự đoán định lượng, đối chiếu arXiv thật tạo $L_t$. & Mục tiêu 1, 2 \\
+Experiment \& Sandbox & Biến đổi mã nguồn, tự sửa lỗi $\le 3$ lần, chạy cách ly $\le 120$s và trích xuất $E_t$. & Mục tiêu 2, 3 \\
+Review \& Diagnosis & Phản biện dựa trên số liệu thật tạo $R_t$ và thiết kế chẩn đoán nguyên nhân $D_t$. & Mục tiêu 1, 3 \\
+Iteration Manager, Memory \& Store & Điều phối vòng lặp, kiểm soát ngân sách $B_t$, cập nhật bộ nhớ $M_t$, lưu JSON. & Mục tiêu 1, 3 \\
+Co-pilot Gates (Gates 1--3) & Điểm dừng duyệt giả thuyết, duyệt mã thí nghiệm và bổ sung phản biện người dùng. & Mục tiêu 3 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Component Design}
+\begin{enumerate}[itemsep=3pt,topsep=3pt]
+    \item \textbf{Khối Lập kế hoạch, Sinh ý tưởng và Kiểm tra tính mới:}
+    \begin{itemize}[itemsep=1pt,topsep=2pt]
+        \item \emph{Planner:} Tiếp nhận yêu cầu nghiên cứu và sinh đối tượng \texttt{ResearchPlan} ($G$) chứa mục tiêu bất biến, tên bài toán chuẩn, mốc số liệu và ràng buộc thực thi.
+        \item \emph{Idea Generator:} Sinh danh sách \texttt{ResearchIdea} ($I_t$) gồm giả thuyết khoa học, lý giải, dự đoán quan sát được và kế hoạch chỉnh sửa mã nguồn; đồng thời chặn trùng lặp giả thuyết ngay trong cùng một lô sinh.
+        \item \emph{Novelty Checker:} Sinh truy vấn học thuật, gọi \texttt{ArxivSearch} (tối đa 3~tóm tắt/lượt, timeout 30~giây) và xuất \texttt{NoveltyAssessment} ($L_t$) gắn liền với nguồn bài báo thật.
+    \end{itemize}
+
+    \item \textbf{Khối Thực nghiệm và Môi trường Sandbox:}
+    \begin{itemize}[itemsep=1pt,topsep=2pt]
+        \item \emph{Experiment Agent:} Nhận ý tưởng được chọn và mã gốc của bài toán chuẩn, gọi LLM sinh toàn bộ mã nguồn mới trong thư mục chạy riêng và lặp sửa lỗi tối đa $K=3$ lần nếu chương trình thất bại.
+        \item \emph{Sandbox Runner:} Thực thi mã trong tiến trình Python độc lập với giới hạn thời gian 120~giây, thu thập \texttt{metrics.json} mới nhất, danh sách ảnh kết quả, nhật ký đã cắt gọn và tạo bản vá diff so với mã gốc (\texttt{ExperimentResult} $E_t$).
+    \end{itemize}
+
+    \item \textbf{Khối Phản biện và Chẩn đoán:}
+    \begin{itemize}[itemsep=1pt,topsep=2pt]
+        \item \emph{Review Agent:} Đánh giá kết quả thực nghiệm dựa trên bằng chứng đo được, xuất điểm tổng thể $[0, 10]$, điểm vững chắc, điểm mới, cờ xác nhận giả thuyết và gợi ý bước tiếp theo (\texttt{Review} $R_t$). Khi thí nghiệm thất bại (\texttt{success = false}), hệ thống cưỡng chế hạ điểm $\le 4.0$ và không cho phép chấp thuận.
+        \item \emph{Causal Diagnosis (thiết kế cho ĐATN):} Phân loại nguyên nhân gốc rễ $D_t$ để quyết định sửa code (\texttt{DEBUG\_CODE}), tinh chỉnh tham số (\texttt{RETRAIN\_SAME\_HYPOTHESIS}), biến đổi giả thuyết (\texttt{MUTATE\_HYPOTHESIS}) hoặc quay lui (\texttt{BACKTRACK\_TO\_PARENT}).
+    \end{itemize}
+
+    \item \textbf{Khối Điều phối, Bộ nhớ và Lưu trữ:}
+    \begin{itemize}[itemsep=1pt,topsep=2pt]
+        \item \emph{Selection Strategy:} Lọc bỏ các ý tưởng đã được đánh giá ở các vòng trước, ưu tiên chọn ý tưởng đạt \texttt{is\_novel = true}.
+        \item \emph{Budget \& Store:} \texttt{Budget} kiểm soát chặt ngưỡng gọi LLM và số lần thí nghiệm; \texttt{Store} lưu từng vòng lặp thành tệp \texttt{iteration\_XXX.json} (và hỗ trợ lưu các nút cây \texttt{TreeNode}).
+        \item \emph{Iteration Manager:} Nhạc trưởng kết nối toàn bộ các tác tử, hỗ trợ chuyển đổi giữa chế độ \texttt{baseline} và \texttt{proposed} (cập nhật \texttt{CumulativeMemory} $M_t$ và gắn lại gợi ý lịch sử vào ràng buộc kế hoạch mà không làm thay đổi mục tiêu gốc $G$).
+    \end{itemize}
+
+    \item \textbf{Ba Điểm kiểm soát Co-pilot (Human Checkpoints):}
+    Hệ thống hỗ trợ chế độ tương tác (\texttt{--interactive}) với ba điểm dừng: \emph{Gate~1} (duyệt giả thuyết và kết quả kiểm tra tính mới trước khi chạy code), \emph{Gate~2} (kiểm tra bản diff mã nguồn thí nghiệm trước khi hoặc sau khi chạy Sandbox), và \emph{Gate~3} (bổ sung nhận xét chuyên gia vào phản biện trước khi sang vòng mới). Ở chế độ chạy tự động hàng loạt, các cổng này được tự động thông qua (\texttt{auto\_approve = true}).
+\end{enumerate}
+
+\subsubsection{Data Flow, Node Lifecycle, and Unified Data Contracts}
+Hình~\ref{fig:data-flow-loop} trực quan hóa luồng dữ liệu khép kín qua một vòng lặp hoàn chỉnh (tách biệt nhánh phản hồi của chế độ Baseline 4~tham số và chế độ Proposed 8+~tham số) cùng vòng đời trạng thái của mỗi nút trong cây tìm kiếm.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{data_flow_loop.png}
+\caption{Luồng dữ liệu vòng lặp Giả thuyết -- Thí nghiệm -- Phản biện và vòng đời nút \texttt{TreeNode}.}
+\label{fig:data-flow-loop}
+\end{figure}
+
+Trong một vòng lặp điển hình $t$, luồng dữ liệu di chuyển tuần tự qua các hợp đồng dữ liệu Pydantic v2 như sau:
+\begin{enumerate}[itemsep=1pt,topsep=2pt]
+    \item Yêu cầu đầu vào $\xrightarrow{\text{Planner}}$ \texttt{ResearchPlan} ($G$).
+    \item \texttt{ResearchPlan} (kèm tóm tắt $M_{t-1}$ nếu ở chế độ \texttt{proposed}) $\xrightarrow{\text{IdeaGenerator}}$ danh sách \texttt{ResearchIdea} ($I_t$).
+    \item Từng \texttt{ResearchIdea} $\xrightarrow{\text{NoveltyChecker}}$ \texttt{NoveltyAssessment} ($L_t$).
+    \item \emph{[Co-pilot Gate 1]} $\xrightarrow{\text{SelectionStrategy}}$ ý tưởng được chọn $I_t^*$.
+    \item $(I_t^*, \text{mã gốc})$ $\xrightarrow{\text{ExperimentAgent + Sandbox}}$ \texttt{ExperimentResult} ($E_t$).
+    \item $(E_t, I_t^*, G)$ $\xrightarrow{\text{ReviewAgent}}$ \texttt{Review} ($R_t$).
+    \item Cập nhật \texttt{CumulativeMemory} ($M_t$), đóng gói \texttt{IterationRecord} và ghi xuống đĩa qua \texttt{Store}.
+\end{enumerate}
+
+Khi mở rộng sang tìm kiếm cây, mỗi phiên bản thử nghiệm được biểu diễn bằng một nút \texttt{TreeNode} có trạng thái vòng đời chuyển đổi tuần tự: \texttt{PENDING} (vừa sinh ý tưởng) $\rightarrow$ \texttt{RUNNING} (đang chạy trong Sandbox) $\rightarrow$ \texttt{COMPLETED} (chạy xong và có số đo hợp lệ) hoặc \texttt{BUGGY} (lỗi thực thi sau $K$ lần sửa) hoặc \texttt{ABANDONED} (bị loại bởi Co-pilot hoặc quay lui). Nhờ bộ lược đồ thống nhất trong \texttt{src/core/schema.py}, toàn bộ dữ liệu trao đổi giữa các tác tử đều được kiểm tra kiểu tự động, loại bỏ hoàn toàn lỗi phân tích chuỗi thủ công.
