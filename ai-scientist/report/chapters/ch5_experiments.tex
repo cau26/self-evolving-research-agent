@@ -1,20 +1,274 @@
 \section{Experiments and Results}
-% Owners: Nhân (5.2), Cầu + Tuấn (5.1, 5.3, 5.4)
+\label{sec:experiments}
+% Owners: Tuấn/Cầu (5.1), Nhân (5.2), nhóm (5.3, 5.4)
 
 \subsection{\textbf{Experimental Setup}}
-% TODO [Cầu]: Hardware environment (local CPU/GPU), LLM model configuration (gemini-3.8-flash),
-% sandbox constraints (120s timeout), and evaluation metrics.
+\label{sec:experimental-setup}
+% Phụ trách: Tuấn; thông tin máy chạy benchmark được trình bày ở Mục 5.2.
+
+Bản báo cáo phân biệt ba mức đánh giá: chạy độc lập mã mốc gốc, kiểm thử
+logic và tích hợp bằng dữ liệu giả lập, và chạy vòng nghiên cứu có gọi LLM
+cùng arXiv thực tế. Mục~\ref{sec:baseline-results} trình bày mức thứ nhất;
+Mục~\ref{sec:testing} trình bày mức thứ hai. Mức thứ ba chưa được thực hiện
+trong phạm vi kết quả hiện có, nên chưa có số liệu chất lượng, chi phí hay
+thời gian của một vòng nghiên cứu tự động.
+
+\subsubsection{Cấu hình LLM và lời nhắc}
+
+Các tác tử sử dụng \texttt{LLMClient} với cấu hình tại
+\texttt{configs/models.yaml}. Tên mô hình được chọn theo thứ tự: tham số
+ghi đè khi gọi, cấu hình của tác tử kế thừa cấu hình chung, biến môi trường
+\texttt{LLM\_MODEL}, rồi giá trị mặc định trong mã nguồn. Hiện các trường
+provider và model trong tệp YAML chưa được điền. Chuỗi mặc định trong client
+là \texttt{gemini-3.8-flash}; đây chỉ là giá trị trong mã, không phải bằng
+chứng mô hình đã được gọi thành công. Cấu hình provider và model thực tế cần
+được ghi lại khi tiến hành chạy trực tiếp.
+
+Lời nhắc của mỗi tác tử nằm trong module tương ứng để có thể đối chiếu với
+phiên bản mã nguồn. Planner yêu cầu không bịa số đo mốc gốc; Idea Generator
+yêu cầu phân biệt dự đoán với kết quả; Novelty Checker chỉ sử dụng tài liệu
+được cung cấp; Experiment Agent yêu cầu chương trình tự ghi số đo.
+Bảng~\ref{tab:agent-settings} liệt kê các tham số đang được đặt trong mã.
+
+\begin{table}[htbp]
+\centering
+\caption{Tham số gọi LLM trong mã nguồn; chưa phải cấu hình của một lần chạy trực tiếp.}
+\label{tab:agent-settings}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}
+                             c >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Bước xử lý} & \textbf{Temperature} & \textbf{Đầu ra} \\
+\midrule
+Planner & 0.2 & Kế hoạch theo lược đồ \texttt{ResearchPlan} \\
+Idea Generator & 0.7 & Nhóm ý tưởng, mặc định ba ý tưởng \\
+Sinh truy vấn & 0.0 & Truy vấn tiếng Anh tối đa 300 ký tự \\
+Đánh giá tính mới & 0.0 & Quyết định và lý do dựa trên bằng chứng \\
+Experiment Agent & 0.2 & Toàn bộ tệp Python để chạy hoặc sửa lỗi \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Giới hạn thực thi và khả năng tái lập}
+
+Truy xuất arXiv lấy tối đa ba tóm tắt, mỗi tóm tắt tối đa 2\,000 ký tự, với
+thời hạn mặc định 30 giây cho tác vụ tìm kiếm. Sandbox Runner có thời hạn
+mặc định 120 giây cho mỗi lần chạy chương trình. Experiment Agent cho phép
+ba lần sửa sau bản đầu, tức tối đa bốn lần thực thi cho một ý tưởng; giới
+hạn 120 giây không phải giới hạn cho toàn bộ bốn lần hoặc cho các lần gọi LLM.
+
+Tệp \texttt{configs/default.yaml} khai báo chế độ \texttt{baseline}, ba vòng
+lặp, ba ý tưởng mỗi vòng, tối đa 50 lần gọi LLM và 10 thí nghiệm. Đây là cấu
+hình dự kiến của vòng nghiên cứu. Bộ điều phối và bộ quản lý ngân sách chưa
+được triển khai, nên chưa thể khẳng định các giới hạn tổng này được tự động
+thực thi. Giới hạn thời gian trong các thành phần truy xuất và thực thi đã
+có xử lý riêng trong mã nguồn.
+
+Các kết quả mốc gốc hiện có sử dụng hạt giống 0. Khi đánh giá ý tưởng, cần
+giữ nguyên tập dữ liệu và giao thức đo, đồng thời lưu mã đã chạy, bản khác
+biệt, số đo và nhật ký. Điều kiện máy cùng phiên bản thư viện của lần chạy
+mốc gốc được nêu riêng ở Mục~\ref{sec:baseline-results}; không suy rộng thành
+điều kiện của một lần chạy LLM chưa thực hiện.
+
+\subsubsection{Tiêu chí đánh giá}
+
+Khung đánh giá dự kiến gồm tính mới, chất lượng nghiên cứu, khả năng thực
+thi thành công, khả năng tái lập, chi phí và thời gian. Với bản hiện tại,
+kiểm thử tự động kiểm tra hợp đồng dữ liệu, nhánh xử lý lỗi và khả năng trao
+đổi dữ liệu; chưa đo chất lượng khoa học hoặc tính mới thực tế của ý tưởng.
+
+Chất lượng thực nghiệm được so với mốc gốc bằng độ chính xác kiểm tra đối
+với Fashion-MNIST và độ phân kỳ KL đối với Toy Diffusion 2D. Quy ước mức cải
+thiện được trình bày ở Công thức~\ref{eq:delta}. Trạng thái chương trình chạy
+thành công được báo riêng với việc số đo cải thiện hoặc giả thuyết được ủng
+hộ. Chi phí API, số token và thời gian toàn luồng sẽ chỉ được báo cáo sau khi
+có nhật ký của lần chạy thực tế; bộ đếm số lần gọi LLM hiện chưa thay thế
+được phép đo chi phí này.
 
 \subsection{\textbf{Benchmark Baseline Results}}
-% TODO [Nhân]: Present baseline measurements and figures from benchmarks/*/baseline_out/:
-% - Fashion-MNIST: metrics.json, loss_curve.png, predictions.png.
-% - Toy Diffusion 2D: metrics.json, loss_curve.png, samples.png.
+\label{sec:baseline-results}
+
+Mục này trình bày số đo mốc gốc của hai bài toán chuẩn đã mô tả ở
+Mục~\ref{sec:impl-benchmarks}. Đây là kết quả của mã do nhóm viết tay, chưa có
+sự tham gia của tác tử. Mọi ý tưởng trong vòng lặp nghiên cứu sẽ được so với các
+số này.
+
+\subsubsection{Điều kiện chạy}
+
+Hai chương trình được chạy trên CPU của máy tính cá nhân, dùng Python 3.10.11
+và PyTorch 2.14.1 bản dành cho CPU, với hạt giống ngẫu nhiên bằng 0. Mỗi bài
+toán được chạy bằng một lệnh từ thư mục \texttt{ai-scientist}:
+\begin{lstlisting}
+python benchmarks/toy_diffusion/train.py
+python benchmarks/f_mnist/train.py
+\end{lstlisting}
+Kết quả được ghi vào thư mục \texttt{baseline\_out/} của từng bài toán.
+
+\subsubsection{Số đo}
+
+Bảng~\ref{tab:baseline-metrics} tổng hợp nội dung hai tệp \texttt{metrics.json}.
+
+\begin{table}[htbp]
+\centering
+\caption{Số đo mốc gốc của hai bài toán chuẩn (hạt giống 0). Dấu
+$\downarrow$ chỉ số đo càng thấp càng tốt, dấu $\uparrow$ chỉ số đo càng cao càng
+tốt.}
+\label{tab:baseline-metrics}
+\small
+\setstretch{1.1}
+\begin{tabular}{llrl}
+\toprule
+\textbf{Bài toán} & \textbf{Số đo} & \textbf{Giá trị} & \textbf{Vai trò} \\
+\midrule
+\multirow{3}{*}{Toy Diffusion 2D}
+  & \texttt{kl\_divergence} $\downarrow$ & \textbf{1.387} & Số đo chính \\
+  & \texttt{train\_loss} $\downarrow$    & 0.381 & Số đo phụ \\
+  & \texttt{val\_loss} $\downarrow$      & 0.416 & Số đo phụ \\
+\midrule
+\multirow{3}{*}{Fashion-MNIST thu gọn}
+  & \texttt{test\_accuracy} $\uparrow$   & \textbf{0.688} & Số đo chính \\
+  & \texttt{train\_loss} $\downarrow$    & 1.668 & Số đo phụ \\
+  & \texttt{test\_loss} $\downarrow$     & 0.968 & Số đo phụ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Thời gian chạy đo bên trong chương trình là khoảng 3 giây cho Toy Diffusion 2D
+và dưới 2.1 giây cho Fashion-MNIST khi dữ liệu đã có sẵn trên máy. Lần chạy
+đầu tiên của Fashion-MNIST mất khoảng 20 giây vì phải tải dữ liệu. Cả hai đều
+thấp hơn nhiều so với giới hạn 120 giây của Sandbox Runner, nên các ý tưởng
+có thể tăng khối lượng tính toán vài chục lần mà vẫn nằm trong giới hạn.
+
+\subsubsection{Toy Diffusion 2D}
+
+Hình~\ref{fig:toy-diffusion} trình bày đường cong mất mát và mẫu sinh của mô
+hình mốc gốc. Mất mát trên tập kiểm định giảm nhanh từ khoảng 0.92 xuống dưới
+0.5 trong 200 bước đầu, sau đó dao động quanh 0.4--0.45 và bám sát mất mát
+huấn luyện, cho thấy mô hình chưa quá khớp. Các điểm sinh ra đã
+nằm trên đường tròn bán kính 2 của dữ liệu, nhưng chưa tách thành tám cụm riêng
+biệt mà trải đều dọc vòng tròn. Đây là lý do số đo KL vẫn ở mức 1.387: phân
+phối mẫu đúng về hình dạng tổng thể nhưng sai về mật độ cục bộ. Khoảng cách
+này là dư địa rõ ràng cho các ý tưởng như tăng số bước huấn luyện, đổi lịch
+nhiễu hay thay kiến trúc mạng khử nhiễu.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{toy_diffusion_loss_curve.png}
+  \caption{Đường cong mất mát}
+  \label{fig:toy-diffusion-loss}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{toy_diffusion_samples.png}
+  \caption{Dữ liệu (trái) và mẫu sinh (phải)}
+  \label{fig:toy-diffusion-samples}
+\end{subfigure}
+\caption{Kết quả mốc gốc của Toy Diffusion 2D.}
+\label{fig:toy-diffusion}
+\end{figure}
+
+\subsubsection{Fashion-MNIST thu gọn}
+
+Hình~\ref{fig:fmnist} trình bày đường cong mất mát theo từng lô và tám dự đoán
+mẫu. Độ chính xác trên tập kiểm tra đạt 0.688. Mất mát huấn luyện trong
+Bảng~\ref{tab:baseline-metrics} (1.668) cao hơn mất mát kiểm tra (0.968) vì đây
+là giá trị trung bình trên toàn bộ lượt huấn luyện, bao gồm các lô đầu tiên khi
+trọng số còn ngẫu nhiên; mất mát kiểm tra được đo sau khi huấn luyện xong.
+Đường cong ở Hình~\ref{fig:fmnist-loss} giảm từ khoảng 2.3 xuống khoảng 1.0
+qua 32 lô và vẫn còn xu hướng giảm ở cuối lượt, cho thấy mô hình chưa hội tụ.
+Trong
+tám ảnh mẫu, mô hình nhầm một áo len (Pullover) thành áo khoác (Coat), một cặp
+lớp có hình dạng gần nhau trong bộ dữ liệu.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.44\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{fmnist_loss_curve.png}
+  \caption{Đường cong mất mát theo lô}
+  \label{fig:fmnist-loss}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.54\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{fmnist_predictions.png}
+  \caption{Tám dự đoán mẫu trên tập kiểm tra}
+  \label{fig:fmnist-predictions}
+\end{subfigure}
+\caption{Kết quả mốc gốc của Fashion-MNIST thu gọn.}
+\label{fig:fmnist}
+\end{figure}
+
+Độ chính xác 0.688 thấp hơn nhiều so với mức mà một mạng tích chập nhỏ có thể
+đạt khi được huấn luyện đầy đủ trên Fashion-MNIST. Đây là chủ đích của thiết
+kế: mốc gốc cần đủ thấp để các ý tưởng như tăng số lượt huấn luyện, thêm
+chuẩn hóa theo lô hay tăng cường dữ liệu tạo ra khác biệt đo được trong giới
+hạn thời gian.
+
+\subsubsection{Cách dùng mốc gốc trong vòng lặp}
+
+Hai bài toán có hướng số đo ngược nhau, nên mức cải thiện của một ý tưởng được
+quy về cùng một quy ước: giá trị dương nghĩa là tốt hơn mốc gốc. Với số đo
+chính $m$ của ý tưởng và $m_0$ của mốc gốc,
+\begin{equation}
+  \Delta =
+  \begin{cases}
+    m - m_0, & \text{nếu số đo cần tăng (\texttt{maximize})},\\
+    m_0 - m, & \text{nếu số đo cần giảm (\texttt{minimize})}.
+  \end{cases}
+  \label{eq:delta}
+\end{equation}
+Trường \texttt{primary\_goal} trong \texttt{metrics.json} cho biết trường hợp nào
+được áp dụng. Đây là cơ sở để thiết kế phép so sánh dùng chung cho Review
+Agent; việc đọc trường này và tích hợp phép so sánh chưa được hiện thực trong
+Review Agent hiện tại.
+
+\subsubsection{Hạn chế của kết quả mốc gốc}
+
+Thứ nhất, mỗi bài toán mới được chạy với một hạt giống, nên chưa có độ lệch
+chuẩn giữa các lần chạy. Khi đánh giá ý tưởng, một khác biệt nhỏ có thể chỉ là
+dao động ngẫu nhiên; nhóm dự kiến chạy mốc gốc với nhiều hạt giống trước khi
+so sánh. Thứ hai, số đo KL được ước lượng trên lưới histogram nên phụ thuộc vào
+kích thước ô và số mẫu. Thứ ba, tập kiểm tra 500 ảnh của Fashion-MNIST là nhỏ:
+mỗi ảnh đoán đúng hay sai làm độ chính xác thay đổi 0.002.
+
 
 \subsection{\textbf{End-to-End Loop Execution and Preliminary Findings}}
-% TODO [Cầu + Tuấn + Nhân]:
-% - For 30/11 Draft: Report module-level integration status and sample outputs (Planner -> IdeaGenerator -> NoveltyChecker).
-% - For 06/12 Final: Present full local Baseline end-to-end run logs, metrics evolution across iterations, and cost/time stats.
+\label{sec:e2e-results}
+% Đóng góp của Tuấn: trạng thái tích hợp hiện tại; chưa có kết quả chạy toàn luồng.
+
+Bên cạnh các kết quả mốc gốc độc lập ở Mục~\ref{sec:baseline-results}, nhóm
+đã kiểm tra luồng Planner, Idea Generator và Novelty Checker bằng phản hồi
+giả lập. Một yêu cầu được chuyển thành kế hoạch, kế hoạch được dùng để sinh
+ý tưởng, rồi một ý tưởng được đối chiếu với lịch sử và tài liệu định sẵn.
+Kiểm thử xác nhận các đối tượng đầu ra có thể được chuyển sang bước kế tiếp
+và được xác thực theo lược đồ, không cần gọi dịch vụ thật.
+
+Trong kịch bản sinh một ý tưởng mới với tài liệu hợp lệ, client chung ghi
+nhận bốn lần gọi LLM. Nếu ý tưởng trùng lịch sử, bước kiểm tra tính mới bỏ qua
+cả LLM và arXiv; nếu cung cấp sẵn truy vấn, bỏ qua bước LLM sinh truy vấn.
+Những kết quả này mô tả luồng điều khiển và số lần gọi trong kiểm thử, chưa
+phải số liệu chi phí hoặc độ trễ khi truy cập dịch vụ.
+
+Thành phần thực nghiệm cũng đã được kiểm tra riêng với mã Python được thực
+thi trong subprocess và LLM trả mã theo kịch bản, như trình bày ở
+Mục~\ref{sec:test-experiment}. Tuy nhiên, chưa có kiểm thử hay nhật ký chứng
+minh toàn bộ chuỗi từ yêu cầu, sinh ý tưởng, kiểm tra tính mới, thực nghiệm,
+phản biện đến cập nhật ý tưởng đã chạy liền mạch. Review Agent, bộ lưu lịch
+sử, lựa chọn ý tưởng, ngân sách và bộ điều phối còn các phần chưa triển khai.
+
+Do đó, kết quả bước đầu chỉ xác nhận mức hoàn thiện module và một phần khả
+năng tích hợp. Chưa có cơ sở kết luận hệ thống đã cải thiện mốc gốc bằng ý
+tưởng do LLM sinh ra, đã tự tiến hóa giả thuyết, hoặc đã đạt hiệu quả chi phí
+của vòng nghiên cứu hoàn chỉnh. Số đo mốc gốc trong Mục~\ref{sec:baseline-results}
+không được xem là kết quả của tác tử.
+
+% TODO [Nhân + nhóm]: Bổ sung chạy thực tế 2--3 vòng trên Fashion-MNIST sau khi
+% hoàn thiện bộ điều phối; lưu yêu cầu, provider/model, phiên bản prompt, JSON
+% từng bước, URL arXiv, mã/diff, số đo, nhật ký, thời gian và chi phí thực tế.
 
 \subsection{\textbf{Discussion and Limitations}}
-% TODO [Cầu]: Discuss current MVP limitations (CPU compute ceiling, 3-abstract novelty scope,
-% and pending full 8-parameter ablation evaluation).
+\label{sec:limitations}
+% TODO [Nhân + nhóm, 02/12--03/12]: limitations of the end-to-end run.

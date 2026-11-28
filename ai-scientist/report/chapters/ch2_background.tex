@@ -1,24 +1,295 @@
+% Owner: Nhân
 \section{Background and Related Work}
-% Owner: Nhân (condensed and translated from Midterm Report Chapters 2--4)
+\label{sec:background}
 
-\subsection{\textbf{Preliminaries}}
-% TODO [Nhân]: Briefly introduce LLM Agents, Structured Outputs (Pydantic/LangChain),
-% Automated Machine Learning Engineering, and Agentic Tree Search (Best-First / MCTS).
+Chương này trình bày nền tảng kỹ thuật mà hệ thống của nhóm sử dụng và tổng
+hợp kết quả khảo sát ba hệ thống nghiên cứu tự động tiêu biểu. Mục
+\ref{sec:preliminaries} giới thiệu tác tử dựa trên mô hình ngôn ngữ lớn, thư
+viện LangChain và kỹ thuật tìm kiếm cây. Mục \ref{sec:survey} tóm lược The AI
+Scientist, Agent Laboratory và The AI Scientist-v2. Mục \ref{sec:gap} so sánh
+ba hệ thống và chỉ ra khoảng trống mà đồ án hướng tới.
 
-\subsection{\textbf{Literature Survey}}
-\subsubsection{AI Scientist v1}
-% TODO [Nhân]: Summarize Lu et al. (2024) architecture, Semantic Scholar novelty check,
-% Aider experiment loop, LaTeX write-up, Automated Reviewer, and key limitations (template lock-in, hallucinations, FPR).
+% ===========================================================================
+\subsection{Kiến thức nền tảng}
+\label{sec:preliminaries}
+
+\subsubsection{Tác tử dựa trên mô hình ngôn ngữ lớn}
+\label{sec:llm-agents}
+
+Mô hình ngôn ngữ lớn (Large Language Model, LLM) nhận một chuỗi văn bản và
+sinh tiếp văn bản có xác suất cao nhất theo ngữ cảnh. Khi được đặt trong một
+vòng lặp có khả năng quan sát môi trường và thực hiện hành động, LLM trở
+thành một \emph{tác tử} (agent). Ở mỗi bước, tác tử đọc trạng thái hiện tại,
+suy luận, chọn một hành động như gọi công cụ, chạy mã hay tra cứu tài liệu,
+rồi nhận quan sát mới làm đầu vào cho bước kế tiếp.
+
+ReAct \citep{yao2023react} là một trong những khuôn mẫu đầu tiên kết hợp
+xen kẽ bước suy luận bằng ngôn ngữ với bước hành động trên môi trường. Cách
+làm này giúp tác tử điều chỉnh kế hoạch dựa trên phản hồi thực tế thay vì chỉ
+dựa vào tri thức có sẵn trong tham số mô hình. Reflexion
+\citep{shinn2023reflexion} mở rộng ý tưởng đó bằng cơ chế \emph{tự phản
+tư}: sau một lần thất bại, tác tử viết nhận xét bằng ngôn ngữ tự nhiên về
+nguyên nhân và lưu vào bộ nhớ để dùng cho lần thử sau. Cả hai cơ chế đều xuất
+hiện trong các hệ thống nghiên cứu tự động được khảo sát ở Mục
+\ref{sec:survey}, đặc biệt ở khâu sửa lỗi mã nguồn.
+
+Khi bài toán gồm nhiều bước có tính chất khác nhau, một tác tử duy nhất phải
+giữ quá nhiều ngữ cảnh trong một lời nhắc (prompt). Do đó các hệ thống gần đây
+thường chia công việc cho nhiều tác tử chuyên trách, mỗi tác tử có lời nhắc,
+công cụ và định dạng đầu ra riêng. Hệ thống của nhóm đi theo hướng này với
+năm tác tử được mô tả ở Chương~\ref{sec:method}.
+
+\subsubsection{LangChain và đầu ra có cấu trúc}
+\label{sec:langchain}
+
+LangChain \citep{chase2022langchain} là thư viện mã nguồn mở cung cấp một
+giao diện thống nhất để gọi nhiều nhà cung cấp LLM khác nhau, cùng các thành
+phần dựng sẵn như mẫu lời nhắc, công cụ tra cứu và chuỗi xử lý. Đối với hệ
+thống nhiều tác tử, tính năng quan trọng nhất là \emph{đầu ra có cấu trúc}:
+lớp mô hình hội thoại có thể được gắn với một lược đồ dữ liệu, chẳng hạn một
+lớp Pydantic, để mô hình trả về đối tượng hợp lệ thay vì văn bản tự do. Nhờ
+đó, đầu ra của tác tử này có thể được kiểm tra kiểu và chuyển thẳng làm đầu vào
+cho tác tử khác mà không cần phân tích chuỗi thủ công.
+
+Trong đồ án, LangChain được bọc trong lớp \texttt{LLMClient}, cho phép đổi mô
+hình nền (Gemini, DeepSeek hoặc các API tương thích OpenAI) bằng tệp cấu
+hình mà không phải sửa mã của từng tác tử. Chi tiết được trình bày ở
+Chương~\ref{sec:impl}.
+
+\subsubsection{Tìm kiếm cây trên không gian lời giải}
+\label{sec:tree-search}
+
+Thay vì sinh một lời giải duy nhất rồi sửa dần theo một đường thẳng, tìm kiếm
+cây tổ chức quá trình thử--sai thành một cây. Mỗi \emph{nút} là một trạng thái
+lời giải, chẳng hạn một phiên bản mã nguồn kèm kết quả chạy. Một phương pháp
+tìm kiếm cây gồm bốn thành phần:
+\begin{enumerate}[label=(\roman*)]
+  \item \emph{không gian trạng thái}: tập các lời giải có thể có;
+  \item \emph{toán tử mở rộng}: cách sinh nút con từ một nút, ví dụ viết bản
+    nháp mới, sửa lỗi hoặc cải tiến;
+  \item \emph{chính sách chọn nút}: quyết định nút nào được mở rộng tiếp;
+  \item \emph{hàm đánh giá}: gán giá trị cho mỗi nút, có thể dựa trên số đo
+    thực nghiệm hoặc nhận xét của LLM.
+\end{enumerate}
+
+Chính sách đơn giản nhất là \emph{tìm kiếm ưu tiên tốt nhất} (best-first
+search): luôn mở rộng nút có giá trị cao nhất hiện tại. Cách này hội tụ nhanh
+nhưng dễ mắc kẹt ở một nhánh. Tìm kiếm cây Monte Carlo (MCTS) cân bằng giữa
+khai thác nhánh tốt và khám phá nhánh ít được thử bằng công thức UCT
+\citep{kocsis2006uct}:
+\begin{equation}
+  \mathrm{UCT}(n) = \bar{v}_n + c\sqrt{\frac{\ln N_{p(n)}}{N_n}},
+  \label{eq:uct}
+\end{equation}
+trong đó $\bar{v}_n$ là giá trị trung bình của nút $n$, $N_n$ là số lần nút
+$n$ được thăm, $N_{p(n)}$ là số lần nút cha được thăm và $c$ là hằng số điều
+chỉnh mức khám phá.
+
+Tree of Thoughts \citep{yao2023tot} áp dụng ý tưởng này cho suy luận của
+LLM, trong đó mỗi nút là một bước suy nghĩ trung gian. LATS
+\citep{zhou2024lats} kết hợp MCTS với tự phản tư để điều khiển tác tử
+tương tác với môi trường. AIDE \citep{jiang2025aide} đưa tìm kiếm cây vào
+kỹ thuật học máy: mỗi nút là một chương trình huấn luyện hoàn chỉnh, được mở
+rộng bằng ba toán tử viết nháp, sửa lỗi và cải tiến, và được đánh giá bằng số
+đo trên tập kiểm định. Cách tổ chức của AIDE là nền tảng trực tiếp cho
+The AI Scientist-v2 ở Mục~\ref{sec:survey-v2}.
+
+% ===========================================================================
+\subsection{Khảo sát các hệ thống nghiên cứu tự động}
+\label{sec:survey}
+
+Ba hệ thống dưới đây được trình bày theo thứ tự công bố. Mỗi hệ thống được mô
+tả theo cùng một khung: mục tiêu, kiến trúc, kết quả được công bố trong bài báo
+và hạn chế. Các số liệu là kết quả do tác giả của từng bài báo báo cáo, không
+phải kết quả do nhóm thực hiện lại.
+
+\subsubsection{The AI Scientist}
+\label{sec:survey-v1}
+
+\citet{lu2024aiscientist} giới thiệu The AI Scientist, khung làm việc đầu
+tiên tự động hóa toàn bộ chu trình nghiên cứu học máy: sinh ý tưởng, viết mã,
+chạy thí nghiệm, trực quan hóa kết quả, viết bài báo hoàn chỉnh và tự phản
+biện. Hệ thống được thử nghiệm trên ba lĩnh vực con là mô hình khuếch tán, mô
+hình ngôn ngữ dựa trên Transformer và động học của quá trình học.
+
+\paragraph{Kiến trúc.} Quy trình gồm bốn giai đoạn nối tiếp.
+\begin{enumerate}
+  \item \emph{Sinh ý tưởng.} Con người cung cấp một \emph{mẫu mã}
+    (template) gồm mã huấn luyện chạy được, dữ liệu và cách vẽ biểu đồ. LLM đề
+    xuất các hướng nghiên cứu trên mẫu đó, tự chấm mức độ thú vị, mức độ mới
+    và tính khả thi, rồi tra cứu Semantic Scholar để loại các ý tưởng đã có.
+  \item \emph{Thí nghiệm.} Trợ lý lập trình Aider sửa mã theo ý tưởng, chạy
+    thí nghiệm, sửa lỗi khi chương trình hỏng và ghi chú kết quả. Các thí
+    nghiệm được thực hiện tuần tự trên một nhánh duy nhất và giới hạn ở một số
+    ít lượt.
+  \item \emph{Viết bài.} Hệ thống điền từng phần của bài báo theo khuôn
+    \LaTeX{} và tìm trích dẫn qua Semantic Scholar.
+  \item \emph{Phản biện tự động.} Một tác tử phản biện dựa trên GPT-4o chấm
+    bài theo hướng dẫn phản biện của NeurIPS, có kết hợp nhiều lượt phản biện
+    và tự phản tư.
+\end{enumerate}
+
+\paragraph{Kết quả được công bố.} Mỗi bài báo được tạo với chi phí dưới
+15~USD. Tác tử phản biện được đánh giá trên tập bài nộp ICLR 2022 từ
+OpenReview và đạt độ chính xác cân bằng (balanced accuracy) 0.65, xấp xỉ mức
+của người phản biện. Theo đánh giá của chính tác tử phản biện này, một số bài
+do hệ thống tạo ra vượt ngưỡng chấp nhận của một hội nghị học máy hàng đầu.
+
+\paragraph{Hạn chế.} Thứ nhất, phạm vi nghiên cứu bị giới hạn bởi mẫu mã do
+con người viết; hệ thống không thể đi ra ngoài cấu trúc mã đã cho. Thứ hai,
+thí nghiệm diễn ra theo một đường thẳng nên một hướng đi sai ở đầu khó được
+thay thế bằng hướng khác. Thứ ba, chất lượng bài báo chủ yếu được khẳng định
+bằng chính tác tử phản biện LLM, vốn có nguy cơ đánh giá lạc quan. Cuối cùng,
+bài báo nêu rằng quy trình \emph{về nguyên tắc} có thể lặp lại để phát triển ý
+tưởng dần dần, nhưng vòng lặp đó chưa được hiện thực như một cơ chế cập nhật ý
+tưởng từ bằng chứng thí nghiệm.
 
 \subsubsection{Agent Laboratory}
-% TODO [Nhân]: Summarize Schmidgall et al. (2025) role hierarchy (PhD, Postdoc, Professor, ML/SW Eng),
-% mle-solver (EDIT/REPLACE, N_rep=3), Co-pilot mode (+0.58 human score), and AI reviewer optimism bias (+2.3 pts).
+\label{sec:survey-agentlab}
 
-\subsubsection{Agentic Tree Search and AI Scientist-v2}
-% TODO [Nhân]: Summarize Yamada et al. (2025) 4-stage tree search, VLM figure checking,
-% replication nodes, and related tree methods (AIDE, LATS, SWE-Search, ML-Master, AIRA-dojo).
+\citet{schmidgall2025agentlab} tiếp cận theo hướng ngược lại: thay vì thay
+thế nhà nghiên cứu, Agent Laboratory đóng vai trò \emph{trợ lý nghiên cứu}.
+Con người cung cấp ý tưởng nghiên cứu ban đầu, còn hệ thống đảm nhận phần
+việc tốn công như khảo cứu tài liệu, viết mã và soạn báo cáo.
 
-\subsection{\textbf{Comparative Analysis and Research Gap}}
-% TODO [Nhân]: Include comparison table across the 3 surveyed systems (Input, Human Role, Search Strategy,
-% Evaluation, Cost, Hypothesis Refinement) and highlight the research gap:
-% None of the prior works close the loop to refine the hypothesis itself using stateful diagnosis and memory.
+\paragraph{Kiến trúc.} Hệ thống mô phỏng một nhóm nghiên cứu với các vai trò
+tác tử chuyên biệt: nghiên cứu sinh (PhD), nghiên cứu viên sau tiến sĩ
+(Postdoc), giáo sư (Professor), kỹ sư học máy và kỹ sư phần mềm. Quy trình
+gồm ba giai đoạn.
+\begin{enumerate}
+  \item \emph{Tổng quan tài liệu.} Tác tử PhD truy vấn arXiv, đọc tóm tắt hoặc
+    toàn văn và chọn các bài liên quan.
+  \item \emph{Thí nghiệm.} Tác tử PhD và Postdoc thống nhất kế hoạch, sau đó
+    mô-đun \texttt{mle-solver} sinh mã, chạy, sửa lỗi với số lần thử giới hạn,
+    dùng LLM chấm điểm chương trình theo kế hoạch và giữ lại tập chương trình
+    có điểm cao nhất để tránh suy giảm hiệu năng qua các lần sửa.
+  \item \emph{Viết báo cáo.} Mô-đun \texttt{paper-solver} dựng bài báo
+    \LaTeX{} theo cấu trúc chuẩn, sau đó ba tác tử phản biện chấm bài và tác
+    tử PhD quyết định có cần chỉnh sửa tiếp hay không.
+\end{enumerate}
+Ở chế độ đồng hành (co-pilot), hệ thống dừng sau mỗi bước để con người duyệt
+hoặc yêu cầu làm lại kèm chỉ dẫn.
+
+\paragraph{Kết quả được công bố.} Theo tóm tắt của bài báo, mô hình nền
+o1-preview cho kết quả nghiên cứu tốt nhất, sự tham gia của con người ở mỗi
+giai đoạn cải thiện rõ chất lượng tổng thể, và chi phí nghiên cứu giảm 84\%
+so với các phương pháp tự động trước đó. Chi phí trung bình với GPT-4o là
+khoảng 2.33~USD cho một bài báo. Trong phần đánh giá, điểm tổng thể do tác tử
+phản biện tự động chấm (6.10/10) cao hơn đáng kể so với điểm do người đánh giá
+chấm trên cùng các bài (3.80/10). Ở chế độ đồng hành, điểm đánh giá bên ngoài
+tăng từ 3.80 lên 4.38, chủ yếu nhờ cải thiện chất lượng kỹ thuật và độ chặt chẽ
+của lập luận. Khi được thử riêng trên một tập con gồm 10 bài toán của
+MLE-bench \citep{chan2025mlebench}, \texttt{mle-solver} đạt bốn huy chương.
+
+\paragraph{Hạn chế.} Thứ nhất, ý tưởng do con người quyết định nên hệ thống
+không tự hình thành hay thay đổi giả thuyết. Thứ hai, độ lệch giữa phản biện
+tự động và đánh giá của con người cho thấy không thể dùng điểm của tác tử phản
+biện làm thước đo chất lượng duy nhất. Thứ ba, bước tổng quan tài liệu có thể
+lặp lại thao tác truy vấn đến khi hết giới hạn bước. Cuối cùng, việc điều
+hướng tác tử bằng các chỉ dẫn ngắn ở chế độ đồng hành không phải lúc nào cũng
+hiệu quả.
+
+\subsubsection{The AI Scientist-v2}
+\label{sec:survey-v2}
+
+\citet{yamada2025aiscientistv2} là phiên bản kế tiếp của The AI Scientist
+do cùng nhóm tác giả phát triển. Hệ thống nhắm tới ba hạn chế của phiên bản
+đầu: phụ thuộc vào mẫu mã, thí nghiệm tuyến tính và phản biện không xem được
+hình vẽ.
+
+\paragraph{Kiến trúc.} Thứ nhất, hệ thống bỏ mẫu mã do con người viết; đầu
+vào chỉ còn một chủ đề nghiên cứu tổng quát. Thứ hai, khâu thí nghiệm được thay
+bằng \emph{tìm kiếm cây có tác tử} (agentic tree search) theo hướng của AIDE.
+Mỗi nút là một phiên bản mã kèm kết quả chạy; nút lỗi được đưa vào nhánh sửa
+lỗi, nút chạy được được cải tiến tiếp, và nhiều nút có thể được mở rộng song
+song. Một tác tử quản lý tiến trình thí nghiệm chia quá trình thành bốn giai
+đoạn: khảo sát sơ bộ, tinh chỉnh siêu tham số, thực hiện chương trình nghiên
+cứu chính và nghiên cứu loại bỏ (ablation). Nút tốt nhất của giai đoạn trước
+là điểm xuất phát của giai đoạn sau. Thứ ba, một mô hình ngôn ngữ--thị giác
+(VLM) được dùng để nhận xét nội dung và hình thức của các biểu đồ trong quá
+trình thí nghiệm và viết bài.
+
+\paragraph{Kết quả được công bố.} Nhóm tác giả gửi ba bản thảo hoàn toàn do
+hệ thống tạo ra tới một workshop có bình duyệt của ICLR. Một trong ba bản thảo
+đạt điểm vượt ngưỡng chấp nhận trung bình của con người tại workshop đó, được
+tác giả xem là trường hợp đầu tiên một bài báo do AI tạo hoàn toàn vượt qua
+quy trình bình duyệt.
+
+\paragraph{Hạn chế.} Cây tìm kiếm hoạt động ở mức thí nghiệm: sau khi ý tưởng
+được chọn, giả thuyết được giữ cố định và cây chỉ tìm cách hiện thực, tinh
+chỉnh và phân tích nó. Kết quả thí nghiệm vì vậy không quay lại để sửa chính
+giả thuyết. Ngoài ra, kết quả đạt được ở mức workshop chứ chưa phải hội nghị
+chính, và số lượng bản thảo được bình duyệt còn rất nhỏ.
+
+% ===========================================================================
+\subsection{Phân tích so sánh và khoảng trống nghiên cứu}
+\label{sec:gap}
+
+Bảng~\ref{tab:survey-compare} đặt ba hệ thống cạnh nhau theo các khâu của chu
+trình nghiên cứu.
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh ba hệ thống nghiên cứu tự động được khảo sát.}
+\label{tab:survey-compare}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{
+  >{\raggedright\arraybackslash}p{2.9cm}
+  >{\raggedright\arraybackslash}X
+  >{\raggedright\arraybackslash}X
+  >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Khía cạnh} & \textbf{The AI Scientist} & \textbf{Agent Laboratory}
+  & \textbf{The AI Scientist-v2} \\
+\midrule
+Đầu vào từ con người & Hướng nghiên cứu và mẫu mã & Ý tưởng nghiên cứu
+  & Chủ đề tổng quát \\
+Nguồn ý tưởng & LLM, giới hạn trong mẫu mã & Con người & LLM có công cụ
+  tra cứu \\
+Kiểm tra tính mới & Semantic Scholar & Không có bước riêng; có tổng quan tài
+  liệu arXiv & Semantic Scholar trong lúc sinh ý tưởng \\
+Chiến lược thí nghiệm & Tuyến tính, một nhánh & Giữ tập chương trình tốt
+  nhất, sửa lỗi có giới hạn & Tìm kiếm cây theo bốn giai đoạn \\
+Phản biện & LLM theo hướng dẫn NeurIPS & Ba tác tử phản biện LLM; con người ở
+  chế độ đồng hành & LLM, có VLM nhận xét hình vẽ \\
+Con người trong vòng lặp & Không & Có, sau mỗi bước & Không \\
+Ý tưởng được cập nhật từ bằng chứng & Chỉ nêu như khả năng & Chỉ qua con
+  người & Không; giả thuyết cố định \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Từ bảng so sánh, nhóm rút ra bốn khoảng trống mà đồ án hướng tới.
+
+\paragraph{Ý tưởng chưa tiến hóa theo bằng chứng.} Cả ba hệ thống đều có vòng
+lặp, nhưng vòng lặp đó nằm ở tầng mã nguồn: sửa lỗi, cải tiến chương trình hay
+chỉnh bài viết. Chưa hệ thống nào hiện thực trọn vẹn việc dùng kết quả thí
+nghiệm và nhận xét phản biện để sinh ra một giả thuyết mới, tức hàm cập nhật
+$I_{t+1} = f(I_t, L_t, E_t, R_t)$ được nêu ở Chương~\ref{sec:intro}. Ở
+The AI Scientist, vòng lặp này mới được nêu như một khả năng; ở Agent
+Laboratory, ý tưởng do con người quyết định; ở The AI Scientist-v2, giả thuyết
+được cố định trước khi cây tìm kiếm bắt đầu.
+
+\paragraph{Phản biện bằng LLM có xu hướng lạc quan.} Độ lệch 6.10 so với 3.80
+giữa tác tử phản biện và con người trong Agent Laboratory cho thấy điểm do LLM
+chấm không thể thay cho số đo thực nghiệm. Hệ thống của nhóm vì vậy tách hai
+nguồn: số đo thật được đọc từ tệp kết quả do chương trình ghi ra, còn LLM chỉ
+đưa ra nhận xét và gợi ý.
+
+\paragraph{Chưa phân biệt nguyên nhân thất bại.} Các hệ thống được khảo sát
+xử lý tốt trường hợp chương trình bị lỗi bằng cách sửa mã. Tuy nhiên khi
+chương trình chạy được nhưng kết quả kém, chúng không có bước chẩn đoán tường
+minh để phân biệt lỗi hiện thực, siêu tham số chưa phù hợp hay bản thân giả
+thuyết sai. Sự nhầm lẫn này có thể khiến hệ thống tiếp tục tinh chỉnh một giả
+thuyết sai hoặc bỏ đi một giả thuyết đúng chỉ vì lỗi mã.
+
+\paragraph{Thiếu bộ nhớ có cấu trúc về các hướng đã thất bại.} Khi chạy nhiều
+vòng, hệ thống cần ghi nhớ hướng nào đã thử, vì sao thất bại và phát hiện nào
+đã được kiểm chứng để không lặp lại sai lầm. Các hệ thống được khảo sát chưa
+tổ chức thông tin này thành một bộ nhớ có cấu trúc dùng xuyên suốt các vòng.
+
+Chương~\ref{sec:method} trình bày cách nhóm giải quyết các khoảng trống này
+bằng vòng lặp tự tiến hóa bổ sung bộ nhớ tích lũy, mục tiêu bất biến, chẩn
+đoán nguyên nhân và chiến lược tìm kiếm, đồng thời giữ một vòng lặp cơ sở bốn
+tham số để đối chứng.
