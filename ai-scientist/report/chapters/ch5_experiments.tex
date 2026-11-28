@@ -3,7 +3,61 @@
 % Owners: Tuấn/Cầu (5.1), Nhân (5.2), nhóm (5.3, 5.4)
 
 \subsection{\textbf{Experimental Setup}}
-% TODO [Tuấn]: LLM configuration, prompt parameters, and evaluation criteria.
+\label{sec:experimental-setup}
+% Phụ trách: Tuấn; thông tin máy chạy benchmark được trình bày ở Mục 5.2.
+
+Bản báo cáo phân biệt ba mức đánh giá: chạy độc lập mã mốc gốc, kiểm thử
+logic và tích hợp bằng dữ liệu giả lập, và chạy vòng nghiên cứu có gọi LLM
+cùng arXiv thực tế. Mục~\ref{sec:baseline-results} trình bày mức thứ nhất;
+Mục~\ref{sec:testing} trình bày mức thứ hai. Mức thứ ba chưa được đưa số liệu
+vào bản nháp này, nên chưa có thống kê chất lượng, chi phí hay thời gian của
+một lần chạy vòng lặp đầy đủ với dịch vụ thật.
+
+\subsubsection{LLM and Prompt Configuration}
+
+Các tác tử sử dụng \texttt{LLMClient} với cấu hình tại
+\texttt{configs/models.yaml}. Tên mô hình được chọn theo thứ tự: tham số
+ghi đè khi gọi, cấu hình của tác tử kế thừa cấu hình chung, biến môi trường
+\texttt{LLM\_MODEL}, rồi giá trị mặc định trong mã nguồn. Hiện các trường
+provider và model trong tệp YAML để mặc định kế thừa (\texttt{null}). Chuỗi mặc định trong client
+là \texttt{gemini-3.8-flash}. Cấu hình provider và model thực tế cần
+được ghi lại khi tiến hành chạy trực tiếp.
+
+Lời nhắc của mỗi tác tử nằm trong module tương ứng để có thể đối chiếu với
+phiên bản mã nguồn. Planner yêu cầu không bịa số đo mốc gốc; Idea Generator
+yêu cầu phân biệt dự đoán với kết quả; Novelty Checker chỉ sử dụng tài liệu
+được cung cấp; Experiment Agent yêu cầu chương trình tự ghi số đo; Review Agent
+cưỡng chế hạ điểm khi thí nghiệm thất bại.
+Bảng~\ref{tab:agent-settings} liệt kê các tham số đang được đặt trong mã.
+
+\begin{table}[htbp]
+\centering
+\caption{Tham số gọi LLM trong mã nguồn; chưa phải cấu hình của một lần chạy trực tiếp.}
+\label{tab:agent-settings}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}
+                             c >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Bước xử lý} & \textbf{Temperature} & \textbf{Đầu ra} \\
+\midrule
+Planner & 0.2 & Kế hoạch theo lược đồ \texttt{ResearchPlan} \\
+Idea Generator & 0.7 & Nhóm ý tưởng, mặc định ba ý tưởng \\
+Sinh truy vấn & 0.0 & Truy vấn tiếng Anh tối đa 300 ký tự \\
+Đánh giá tính mới & 0.0 & Quyết định và lý do dựa trên bằng chứng \\
+Experiment Agent & 0.2 & Toàn bộ tệp Python để chạy hoặc sửa lỗi \\
+Review Agent & 0.2 & Nhận xét và điểm số theo lược đồ \texttt{Review} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Execution Limits and Reproducibility}
+
+Truy xuất arXiv lấy tối đa ba tóm tắt, mỗi tóm tắt tối đa 2\,000 ký tự, với
+thời hạn mặc định 30 giây cho tác vụ tìm kiếm. Sandbox Runner có thời hạn
+mặc định 120 giây cho mỗi lần chạy chương trình. Experiment Agent cho phép
+ba lần sửa sau bản đầu, tức tối đa bốn lần thực thi cho một ý tưởng; giới
+hạn 120 giây không phải giới hạn cho toàn bộ bốn lần hoặc cho các lần gọi LLM.
 
 \subsection{\textbf{Benchmark Baseline Results}}
 \label{sec:baseline-results}
@@ -13,7 +67,7 @@ Mục~\ref{sec:impl-benchmarks}. Đây là kết quả của mã do nhóm viết
 sự tham gia của tác tử. Mọi ý tưởng trong vòng lặp nghiên cứu sẽ được so với các
 số này.
 
-\subsubsection{Điều kiện chạy}
+\subsubsection{Execution Environment}
 
 Hai chương trình được chạy trên CPU của máy tính cá nhân, dùng Python 3.10.11
 và PyTorch 2.14.1 bản dành cho CPU, với hạt giống ngẫu nhiên bằng 0. Mỗi bài
@@ -24,7 +78,7 @@ python benchmarks/f_mnist/train.py
 \end{lstlisting}
 Kết quả được ghi vào thư mục \texttt{baseline\_out/} của từng bài toán.
 
-\subsubsection{Số đo}
+\subsubsection{Metrics}
 
 Bảng~\ref{tab:baseline-metrics} tổng hợp nội dung hai tệp \texttt{metrics.json}.
 
@@ -89,7 +143,7 @@ nhiễu hay thay kiến trúc mạng khử nhiễu.
 \label{fig:toy-diffusion}
 \end{figure}
 
-\subsubsection{Fashion-MNIST thu gọn}
+\subsubsection{Reduced Fashion-MNIST}
 
 Hình~\ref{fig:fmnist} trình bày đường cong mất mát theo từng lô và tám dự đoán
 mẫu. Độ chính xác trên tập kiểm tra đạt 0.688. Mất mát huấn luyện trong
@@ -126,7 +180,7 @@ kế: mốc gốc cần đủ thấp để các ý tưởng như tăng số lư�
 chuẩn hóa theo lô hay tăng cường dữ liệu tạo ra khác biệt đo được trong giới
 hạn thời gian.
 
-\subsubsection{Cách dùng mốc gốc trong vòng lặp}
+\subsubsection{Using Baselines Inside the Loop}
 
 Hai bài toán có hướng số đo ngược nhau, nên mức cải thiện của một ý tưởng được
 quy về cùng một quy ước: giá trị dương nghĩa là tốt hơn mốc gốc. Với số đo
@@ -142,7 +196,7 @@ chính $m$ của ý tưởng và $m_0$ của mốc gốc,
 Trường \texttt{primary\_goal} trong \texttt{metrics.json} cho biết trường hợp nào
 được áp dụng, nên Review Agent không cần biết trước bài toán là gì.
 
-\subsubsection{Hạn chế của kết quả mốc gốc}
+\subsubsection{Limitations of Baseline Results}
 
 Thứ nhất, mỗi bài toán mới được chạy với một hạt giống, nên chưa có độ lệch
 chuẩn giữa các lần chạy. Khi đánh giá ý tưởng, một khác biệt nhỏ có thể chỉ là

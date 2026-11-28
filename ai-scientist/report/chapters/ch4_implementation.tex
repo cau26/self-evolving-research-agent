@@ -13,8 +13,97 @@
 
 \subsection{\textbf{Reasoning and Execution Agents}}
 \subsubsection{Planner, Idea Generator, and Novelty Checker}
-% TODO [Tuấn]: Describe src/agents/planner.py, idea\_generator.py, novelty\_checker.py, and src/execution/arxiv\_search.py
-% (including duplicate filtering, 30s timeout, and provenance binding).
+\label{sec:impl-reasoning}
+% Phụ trách: Tuấn
+
+Ba tác tử đầu vào chuyển yêu cầu nghiên cứu thành kế hoạch, sinh giả thuyết
+có thể kiểm chứng và đối chiếu giả thuyết với lịch sử cùng tài liệu liên quan.
+Dữ liệu được chuyển lần lượt qua các lược đồ \texttt{ResearchPlan},
+\texttt{ResearchIdea} và \texttt{NoveltyAssessment}. Các tác tử gọi
+\texttt{LLMClient} dùng chung, nhưng cho phép truyền đối tượng thay thế khi
+khởi tạo để kiểm thử mà không cần truy cập dịch vụ bên ngoài.
+
+\paragraph{Planner: từ yêu cầu đến kế hoạch}
+
+Planner trong \texttt{src/agents/planner.py} nhận một chuỗi yêu cầu và trả về
+\texttt{ResearchPlan}, gồm mục tiêu, tên bài toán chuẩn, số đo mốc gốc, các
+bước thực hiện, ràng buộc và số vòng lặp tối đa. Chương trình từ chối đầu vào
+sai kiểu hoặc rỗng trước khi gọi LLM. Sau khi nhận đầu ra có cấu trúc, chương
+trình kiểm tra mục tiêu và các bước không rỗng, số vòng lặp dương và bài toán
+thuộc một trong hai lựa chọn \texttt{fashion\_mnist}, \texttt{toy\_diffusion}.
+
+Lời nhắc yêu cầu giữ mục tiêu nghiên cứu, lập kế hoạch tái lập mốc gốc bằng
+hạt giống cố định và so sánh các ý tưởng theo cùng giao thức đánh giá. Khi
+người dùng chưa cung cấp điều kiện chạy, lời nhắc hướng dẫn giả định CPU,
+tối đa 120 giây cho mỗi thí nghiệm và ba vòng lặp. Các điều kiện này là nội
+dung của kế hoạch; việc giám sát khi chạy thuộc bộ điều phối và Sandbox Runner.
+
+Planner phân biệt số đo đã quan sát với mục tiêu kỳ vọng. Trường
+\texttt{baseline\_metrics} được yêu cầu để trống nếu người dùng chưa cung cấp
+số đo thực tế, tránh biến một mục tiêu độ chính xác thành bằng chứng thực
+nghiệm. Planner chưa tự đọc tệp mốc gốc hoặc thực thi thí nghiệm. Lỗi provider
+và lỗi xác thực được chuyển cho bên gọi, không được thay bằng kế hoạch giả.
+
+\paragraph{Idea Generator: sinh giả thuyết có thể kiểm chứng}
+
+Idea Generator trong \path{src/agents/idea_generator.py} nhận kế hoạch và
+trả về danh sách ý tưởng, mặc định gồm ba phần tử. Mỗi ý tưởng có tiêu đề,
+giả thuyết, lý giải, dự đoán quan sát được và kế hoạch sửa mã. Lời nhắc yêu
+cầu nêu can thiệp cụ thể, cơ chế kỳ vọng và chiều thay đổi của số đo so với
+mốc gốc; mức cải thiện đề xuất được xem là dự đoán cần kiểm chứng.
+
+Lời nhắc cũng yêu cầu giữ nguyên bài toán, tập đánh giá và giới hạn tài nguyên,
+ưu tiên thay đổi một yếu tố trong mỗi ý tưởng. Tác tử chỉ mô tả kế hoạch sửa
+mã. Việc hiện thực và chạy mã được giao cho Experiment Agent ở
+Mục~\ref{sec:impl-experiment}.
+
+Chương trình xác thực lại kế hoạch, kiểm tra số lượng ý tưởng yêu cầu và từ
+chối đầu ra sai số lượng hoặc có trường nội dung rỗng. Các giả thuyết được
+chuẩn hóa chữ hoa, chữ thường và khoảng trắng để loại trùng trong cùng một
+lần sinh. ID do chương trình gán bằng UUID, không dùng ID do LLM đề xuất.
+Phiên bản cơ sở sinh ý tưởng ở vòng đầu với \texttt{iteration = 1} và
+\texttt{parent\_idea\_id = null}, sau đó được bộ điều phối kết nối vào vòng lặp nhiều bước.
+
+\paragraph{Novelty Checker: đối chiếu lịch sử và tài liệu}
+
+Novelty Checker trong \path{src/agents/novelty_checker.py} nhận một ý tưởng
+và danh sách ý tưởng đã thử. Trước hết, chương trình so sánh giả thuyết với
+lịch sử sau khi chuẩn hóa chữ và khoảng trắng. Nếu trùng, tác tử trả kết
+quả không mới mà không gọi LLM hoặc arXiv, giúp tránh chi phí cho một hướng
+đã được xét.
+
+Nếu chưa trùng, LLM sinh một truy vấn tiếng Anh tối đa 300 ký tự, tập trung
+vào phương pháp, bài toán và cơ chế trong giả thuyết. Người dùng có thể cung
+cấp truy vấn để bỏ qua lần gọi LLM này. Tài liệu được truy xuất bằng
+\texttt{ArxivSearch} trong \texttt{src/execution/arxiv\_search.py}, lấy tối đa
+ba tóm tắt, mỗi tóm tắt tối đa 2\,000 ký tự, không tải PDF. Tác vụ chạy trong
+tiến trình riêng với thời hạn mặc định 30 giây, bao gồm thời gian thử lại của
+thư viện; thời hạn này không bao gồm thời gian gọi LLM.
+
+Chương trình kiểm tra tiêu đề, nội dung và URL arXiv, loại URL trùng rồi đưa
+ý tưởng, lịch sử và bằng chứng cho LLM đánh giá. Lời nhắc yêu cầu so sánh cơ
+chế, can thiệp và dự đoán thay vì coi mọi bài cùng chủ đề là trùng ý tưởng.
+Các giả thuyết lịch sử tương đương về ngữ nghĩa cũng được đưa vào bước đánh
+giá này, nhưng kết luận phụ thuộc vào mô hình và bằng chứng được cung cấp.
+
+Kết quả \texttt{NoveltyAssessment} gồm ID ý tưởng, kết luận
+\texttt{is\_novel}, lý do, các URL tài liệu và truy vấn đã dùng. ID, URL và
+truy vấn do chương trình gắn từ dữ liệu thực tế; LLM chỉ trả quyết định và
+lý do. Trường \texttt{matched\_papers} lưu các tài liệu được đưa vào bước đánh
+giá, không có nghĩa tất cả tài liệu đều trùng với ý tưởng.
+
+\paragraph{Xử lý lỗi và giới hạn}
+
+Nếu không có tài liệu, tác tử trả \texttt{is\_novel = false} kèm lý do chưa đủ
+bằng chứng. Đây là trạng thái chưa xác nhận được tính mới, không khẳng định ý
+tưởng đã tồn tại. Lỗi truy xuất, quá thời hạn, tài liệu không hợp lệ hoặc đầu
+ra LLM sai lược đồ làm bước đánh giá báo lỗi, không tạo kết luận thay thế.
+
+Kiểm tra trùng bằng chuẩn hóa chuỗi chưa phát hiện mọi cách diễn đạt tương
+đương. Ngoài ra, kết luận tính mới chỉ có giá trị tương đối trong phạm vi
+lịch sử và tối đa ba tóm tắt đã truy xuất, chưa chứng minh tính mới trên toàn
+bộ tài liệu khoa học. Việc chuyển ý tưởng đã đánh giá sang Experiment Agent
+được thực hiện tự động thông qua \texttt{SelectionStrategy} và \texttt{IterationManager}.
 
 % ---------------------------------------------------------------------------
 % Phụ trách: Nhân
@@ -170,7 +259,36 @@ token, nên chưa phản ánh trực tiếp chi phí gọi LLM.
 
 
 \subsubsection{Review Agent}
-% TODO [Tuấn]: Describe review\_agent.py design / implementation status.
+\label{sec:impl-review}
+% Phụ trách: Tuấn (thiết kế) & cập nhật hiện thực
+
+Review Agent được thiết kế để chuyển bằng chứng thực nghiệm $E_t$ thành
+nhận xét phản biện $R_t$, làm căn cứ lựa chọn bước nghiên cứu tiếp theo.
+Trong \texttt{src/agents/review\_agent.py}, tác tử nhận đầu vào chính là
+\texttt{ExperimentResult} cùng ngữ cảnh tùy chọn gồm \texttt{ResearchIdea} và
+\texttt{ResearchPlan}, sử dụng đầu ra có cấu trúc của \texttt{LLMClient} để
+sinh đối tượng \texttt{Review}.
+
+\paragraph{Dữ liệu phản biện và ràng buộc kiểm chứng}
+
+Lược đồ \texttt{Review} định nghĩa ID ý tưởng, điểm tổng thể ($[0, 10]$),
+nhận xét, khuyến nghị chấp thuận, điểm về độ vững chắc của phương pháp, điểm
+tính mới, trạng thái xác nhận giả thuyết và gợi ý bước tiếp theo. Các trường
+này hướng tới việc phân biệt chương trình chạy thành công với giả thuyết được
+bằng chứng ủng hộ: \texttt{success = true} chỉ cho biết thực thi và số đo hợp
+lệ, chưa đủ để xác nhận một giả thuyết khoa học. Ngược lại, khi thí nghiệm
+thất bại (\texttt{success = false}), hệ thống cưỡng chế hạ điểm $\le 4.0$,
+đặt \texttt{accepted = false} và \texttt{hypothesis\_confirmed = false} để
+tránh thiên lệch lạc quan từ LLM.
+
+\paragraph{Phân biệt phản biện và chẩn đoán nguyên nhân}
+
+Lược đồ \texttt{CausalDiagnosis} được định nghĩa riêng để biểu diễn các nhóm
+nguyên nhân như lỗi mã, siêu tham số chưa phù hợp, lỗi tiền xử lý hoặc giả
+thuyết không phù hợp. Trong phạm vi ĐACN, mô-đun phản biện $R_t$ đã được
+hiện thực và kiểm thử đơn vị; riêng mô-đun chẩn đoán nguyên nhân $D_t$ tự
+động và luồng rẽ nhánh cây tương ứng được giữ ở mức giao diện thiết kế để
+hoàn thiện trong giai đoạn ĐATN.
 
 \subsection{Benchmark Templates}
 \label{sec:impl-benchmarks}
@@ -195,7 +313,7 @@ diện cho hai dạng bài toán khác nhau (sinh dữ liệu và phân loại) 
 số đo ngược nhau, giúp kiểm tra vòng lặp không bị gắn chặt với một loại bài.
 Cả hai được hiện thực bằng PyTorch \citep{paszke2019pytorch}.
 
-\subsubsection{Định dạng đầu ra chung}
+\subsubsection{Unified Output Format}
 \label{sec:output-contract}
 
 Mô-đun \texttt{benchmarks/output\_contract.py} quy định một định dạng
@@ -307,7 +425,7 @@ còn ghi sai số bình phương trung bình của nhiễu trên tập huấn lu
 kiểm định, cùng hai hình: đường cong mất mát và hình so sánh dữ liệu với mẫu
 sinh.
 
-\subsubsection{Fashion-MNIST thu gọn}
+\subsubsection{Reduced Fashion-MNIST}
 \label{sec:fmnist}
 
 \paragraph{Dữ liệu.} Fashion-MNIST \citep{xiao2017fashionmnist} gồm ảnh
@@ -363,7 +481,49 @@ Hình vẽ & \texttt{loss\_curve.png}, \texttt{samples.png} & \texttt{loss\_curv
 \label{sec:testing}
 
 \subsubsection{Planner, Idea Generator, and Novelty Checker}
-% TODO [Tuấn]: 37 unit tests (mocked LLM and arXiv) and live LLMClient verification.
+\label{sec:test-reasoning}
+% Phụ trách: Tuấn
+
+Nhóm tác tử suy luận và truy xuất có 37 kiểm thử sử dụng \texttt{unittest}.
+Các phản hồi LLM và arXiv được giả lập để kết quả không phụ thuộc vào khóa
+API, trạng thái mạng hoặc độ ngẫu nhiên của mô hình. Một số kiểm thử sử dụng
+\texttt{LLMClient} và lớp bọc arXiv thật nhưng thay phản hồi dịch vụ bằng dữ
+liệu định sẵn. Bảng~\ref{tab:unit-tests-reasoning} tóm tắt phạm vi.
+
+\begin{table}[htbp]
+\centering
+\caption{Các kiểm thử của nhóm tác tử suy luận và truy xuất.}
+\label{tab:unit-tests-reasoning}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}
+                             r >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Thành phần} & \textbf{Số test} & \textbf{Nội dung chính} \\
+\midrule
+Planner & 9 & Đầu vào, kế hoạch, benchmark, lỗi provider, CLI và LLM client chung \\
+Idea Generator & 10 & Số lượng, nội dung, ID, trùng giả thuyết và tích hợp Planner \\
+Novelty Checker & 13 & Lịch sử, truy vấn, bằng chứng, nguồn URL, lỗi và tích hợp ba tác tử \\
+ArxivSearch & 5 & Giới hạn số tóm tắt, thời hạn, lỗi worker và lớp bọc truy xuất \\
+\midrule
+\textbf{Tổng} & \textbf{37} & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Các kiểm thử xác nhận đầu vào sai được từ chối trước khi gọi dịch vụ, giả
+thuyết trùng lịch sử bỏ qua LLM và tìm kiếm, kết quả tìm kiếm rỗng không được
+coi là bằng chứng tính mới, và LLM không thể thay ID hoặc chèn URL vào các
+trường truy vết do chương trình gán. Lỗi provider và quá thời hạn được kiểm
+tra để bảo đảm không tạo ý tưởng hoặc kết luận giả khi dịch vụ thất bại.
+
+Hai luồng tích hợp được kiểm tra là Planner tới Idea Generator và Planner
+tới Idea Generator rồi Novelty Checker. Trong kịch bản sinh một ý tưởng,
+không trùng lịch sử và có tài liệu, LLM client chung ghi nhận bốn lần gọi:
+lập kế hoạch, sinh ý tưởng, sinh truy vấn và đánh giá tính mới. Toàn bộ
+37~kiểm thử này đều đạt cùng với 5~kiểm thử thực thi (Mục~\ref{sec:test-experiment})
+và 14~kiểm thử điều phối -- phản biện, nâng tổng số kiểm thử tự động đạt
+chuẩn của repository lên 56/56 kiểm thử.
 
 \subsubsection{Experiment Agent and Sandbox Runner}
 \label{sec:test-experiment}
