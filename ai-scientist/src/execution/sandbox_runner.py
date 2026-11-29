@@ -32,9 +32,11 @@ class SandboxRunner:
         work_dir: Path,
         timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
     ) -> ExperimentResult:
-        script = Path(script)
-        work_dir = Path(work_dir)
+        # Resolve before launch. A relative script plus cwd=work_dir makes
+        # Python look up the script inside the work directory and doubles the path.
+        work_dir = Path(work_dir).resolve()
         work_dir.mkdir(parents=True, exist_ok=True)
+        script = Path(script).resolve()
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
 

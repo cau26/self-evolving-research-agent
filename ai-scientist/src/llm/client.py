@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import re
+import time
 from pathlib import Path
 from typing import Any, Optional, TypeVar
 
@@ -16,6 +18,24 @@ T = TypeVar("T", bound=BaseModel)
 
 _DEFAULT_MODEL = "gemini-3.8-flash"
 _DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "models.yaml"
+# Seconds. A 120s server deadline expired while generating a structured
+# idea list (HTTP 504). Structured calls need a longer deadline than a
+# one-line completion.
+_GEMINI_TIMEOUT_SECONDS = 300
+# Total attempts, including the first call. The SDK treats 503 as retriable
+# and defaults to 6 attempts, which looks like a hang while a model is busy.
+_GEMINI_MAX_ATTEMPTS = 2
+# Per-minute free-tier 429s name a short retry delay. Daily-cap delays are hours.
+_RATE_LIMIT_WAIT_CAP_SECONDS = 90
+_RATE_LIMIT_EXTRA_WAITS = 3
+
+
+def _rate_limit_delay_seconds(exc: BaseException) -> Optional[float]:
+    """Read Google's 'retry in Ns' hint. None when the message has no delay."""
+    match = re.search(r"retry in ([0-9]+(?:\.[0-9]+)?)s", str(exc), re.IGNORECASE)
+    if match is None:
+        return None
+    return float(match.group(1))
 
 
 class LLMClient:
@@ -139,6 +159,8 @@ class LLMClient:
                 model=resolved_model,
                 google_api_key=api_key,
                 temperature=temperature,
+                timeout=_GEMINI_TIMEOUT_SECONDS,
+                max_retries=_GEMINI_MAX_ATTEMPTS,
             )
 
         api_key = self._first_env(
@@ -177,6 +199,29 @@ class LLMClient:
 
         return ChatOpenAI(**kwargs)
 
+    def _invoke(self, runnable: Any, messages: list[BaseMessage]) -> Any:
+        """Invoke a chat model, waiting out short Gemini per-minute rate limits."""
+        try:
+            from langchain_google_genai.chat_models import GoogleRateLimitError
+        except ImportError:
+            GoogleRateLimitError = ()  # type: ignore[misc, assignment]
+
+        waits = 0
+        while True:
+            self.call_count += 1
+            try:
+                return runnable.invoke(messages)
+            except GoogleRateLimitError as exc:
+                delay = _rate_limit_delay_seconds(exc)
+                if (
+                    delay is None
+                    or delay > _RATE_LIMIT_WAIT_CAP_SECONDS
+                    or waits >= _RATE_LIMIT_EXTRA_WAITS
+                ):
+                    raise
+                waits += 1
+                time.sleep(delay + 1)
+
     def complete(
         self,
         prompt: str,
@@ -193,8 +238,7 @@ class LLMClient:
             temperature=temperature,
         )
         messages = self._build_messages(prompt, system_prompt)
-        self.call_count += 1
-        response = chat_model.invoke(messages)
+        response = self._invoke(chat_model, messages)
         return self._extract_text(response.content)
 
     def structured(
@@ -215,8 +259,7 @@ class LLMClient:
         )
         structured_llm = chat_model.with_structured_output(schema_cls)
         messages = self._build_messages(prompt, system_prompt)
-        self.call_count += 1
-        result = structured_llm.invoke(messages)
+        result = self._invoke(structured_llm, messages)
         if isinstance(result, schema_cls):
             return result
         return schema_cls.model_validate(result)

@@ -1,6 +1,6 @@
 \section{Experiments and Results}
 \label{sec:experiments}
-% Owners: Tuấn/Cầu (5.1), Nhân (5.2), nhóm (5.3, 5.4)
+% Owners: Tuấn/Cầu (5.1), Nhân (5.2, 5.3, 5.4)
 
 \subsection{\textbf{Experimental Setup}}
 \label{sec:experimental-setup}
@@ -9,9 +9,10 @@
 Bản báo cáo phân biệt ba mức đánh giá: chạy độc lập mã mốc gốc, kiểm thử
 logic và tích hợp bằng dữ liệu giả lập, và chạy vòng nghiên cứu có gọi LLM
 cùng arXiv thực tế. Mục~\ref{sec:baseline-results} trình bày mức thứ nhất;
-Mục~\ref{sec:testing} trình bày mức thứ hai. Mức thứ ba chưa được đưa số liệu
-vào bản nháp này, nên chưa có thống kê chất lượng, chi phí hay thời gian của
-một lần chạy vòng lặp đầy đủ với dịch vụ thật.
+Mục~\ref{sec:testing} trình bày mức thứ hai. Mức thứ ba là lần chạy ở
+Mục~\ref{sec:e2e-results}. Sáu thước đo gắn với Mục tiêu~1, 2 và~3 ở
+Mục~\ref{sec:evaluation} là $\Delta$ metric, Experiment Success Rate, Novelty
+provenance, Reproducibility, Cost/API calls và Wall-clock time.
 
 \subsubsection{LLM and Prompt Configuration}
 
@@ -208,8 +209,107 @@ mỗi ảnh đoán đúng hay sai làm độ chính xác thay đổi 0.002.
 
 \subsection{\textbf{End-to-End Loop Execution and Preliminary Findings}}
 \label{sec:e2e-results}
-% TODO [Nhân + nhóm, 02/12--03/12]: local 2--3 iteration run on Fashion-MNIST; logs and metrics.
+
+Lần chạy được báo cáo thực hiện ngày 29/11/2026 từ thư mục \texttt{ai-scientist},
+chế độ baseline, ba vòng, trên mẫu \texttt{benchmarks/f\_mnist}. Yêu cầu đưa vào
+vòng lặp là nâng \texttt{test\_accuracy} so với mốc gốc hạt giống 0 và giữ mỗi
+lần chạy sandbox trong 120 giây. Lệnh là:
+\begin{lstlisting}
+python -m src.main --config configs/e2e_fmnist_baseline.yaml --request "Improve the reduced Fashion-MNIST classifier so test accuracy rises above the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3 --run-dir runs/e2e_fmnist_baseline
+\end{lstlisting}
+Tệp cấu hình của lần chạy đặt \texttt{ideas\_per\_iteration} bằng 1. Mô hình là
+\texttt{gemini-flash-lite-latest}, ghi trong \texttt{LLM\_MODEL}. Hạn mức miễn
+phí của \texttt{gemini-3.8-flash} là 20 lời gọi \texttt{generateContent} mỗi
+ngày; một lần chạy trước đó với ba ý tưởng mỗi vòng đã chạm trần này ở bước
+kiểm tra tính mới, trước khi có thí nghiệm. Một ý tưởng mỗi vòng giữ lần chạy
+đo được bên trong hạn mức của mô hình lite. Dịch vụ, khi báo giới hạn theo
+phút, xác định bí danh lite là \texttt{gemini-3.5-flash-lite} với trần 15 lời
+gọi mỗi phút.
+
+Neo so sánh là $m_0 = 0.688$ ở Bảng~\ref{tab:baseline-metrics},
+\texttt{primary\_goal} là \texttt{maximize}. Cả ba vòng đều ghi
+\texttt{metrics.json} với \texttt{success=true}, hạt giống 0, và
+\texttt{primary\_metric} là \texttt{test\_accuracy}. $\Delta$ tính theo
+\eqref{eq:delta}.
+
+\begin{table}[htbp]
+\centering
+\caption{Ba vòng baseline trên Fashion-MNIST thu gọn, hạt giống 0.
+$\Delta = m - 0.688$.}
+\label{tab:e2e-attempt}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{c >{\raggedright\arraybackslash}X c c c c}
+\toprule
+\textbf{Vòng} & \textbf{Ý tưởng được thí nghiệm} & \textbf{$m$} & \textbf{$\Delta$} &
+\textbf{Mới} & \textbf{Điểm phản biện} \\
+\midrule
+1 & Lật ngang ngẫu nhiên khi huấn luyện & 0.612 & $-0.076$ & có & 7.5 \\
+2 & Lật ngang và xoay tối đa 10 độ & 0.644 & $-0.044$ & không & 7.5 \\
+3 & Dropout 0.25 sau các khối tích chập & 0.672 & $-0.016$ & có & 7.5 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Experiment Success Rate của lần chạy này là $3/3$: cả ba thí nghiệm đều sinh
+\texttt{metrics.json} hợp lệ. Cờ \texttt{success} ở đây là cờ của tệp số đo,
+không phải kết luận giả thuyết đúng. Cả ba giá trị $\Delta$ đều âm. Mức gần
+mốc gốc nhất là vòng 3, $\Delta = -0.016$, tức thấp hơn mốc gốc 0.016. Diff của
+ba vòng có đúng can thiệp đã đề xuất: \texttt{RandomHorizontalFlip},
+\texttt{RandomRotation(10)}, và một lớp dropout. Log sandbox ghi lần thành công
+ở lượt thứ 2, thứ 2 và thứ 3 trong tối đa bốn lượt sinh mã.
+
+Novelty provenance bám vào truy xuất thật. Vòng 1 giữ ba URL arXiv
+(\texttt{2510.21391}, \texttt{2403.09828}, \texttt{2411.15497}) và
+\texttt{is\_novel=true}. Vòng 2 dùng một truy vấn giới hạn theo tiêu đề, arXiv
+trả về rỗng, \texttt{matched\_papers} rỗng và \texttt{is\_novel} bị đặt
+\texttt{false} với lý do không đủ bằng chứng. Vòng 3 giữ ba URL
+(\texttt{1512.00242}, \texttt{1708.07747}, \texttt{1609.04846}), trong đó có
+bài giới thiệu Fashion-MNIST, và \texttt{is\_novel=true}.
+
+Reproducibility của từng vòng gồm hạt giống 0 trong \texttt{metrics.json}, diff
+trong \texttt{iteration\_00N.json}, và thư mục
+\texttt{iter\_00N\_<idea\_id>/baseline\_out/}.
+
+Cost/API calls được dựng lại từ các bước đã chạy và dòng \texttt{attempt} trong
+log, vì \texttt{BudgetState} lưu trong JSON chỉ có \texttt{remaining\_iterations}.
+Lần chạy hoàn tất 19 lời gọi: một lần lập kế hoạch, ba lần sinh ý tưởng, năm
+lần cho kiểm tra tính mới (vòng 2 dừng sau truy vấn vì không có bài), bảy lần
+sinh mã thí nghiệm, và ba lần phản biện. Trường \texttt{estimated\_cost\_usd}
+trong snapshot bằng 0 vì lược đồ không ghi hóa đơn. Trần cấu hình vẫn là 50 lời
+gọi và 10 thí nghiệm.
+
+Wall-clock time của cả tiến trình là 176 giây, mã thoát 0.
+\texttt{execution\_time\_seconds} của ba sandbox là 31.26, 28.48 và 31.24 giây.
+Cả ba đều dưới trần 120 giây.
 
 \subsection{\textbf{Discussion and Limitations}}
 \label{sec:limitations}
-% TODO [Nhân + nhóm, 02/12--03/12]: limitations of the end-to-end run.
+
+Ba vòng baseline đã sinh số đo thật, và cả ba đều thấp hơn mốc gốc viết tay.
+Vòng lặp bốn tham số vì vậy chưa cho một bước đi lên theo $\Delta$. Review Agent
+vẫn chấm cả ba vòng 7.5/10 và \texttt{accepted=true}. Lời phản biện của vòng 3
+nói thiếu so sánh với mốc gốc, đúng với bảng: điểm phản biện đứng sau $\Delta$
+và không thay thế $\Delta$.
+
+Chế độ baseline không ghi bộ nhớ tích lũy. Ba vòng này trả lời cho
+$I_t, L_t, E_t, R_t$. Câu hỏi về $M_t$, $G$, $D_t$ và $\mathcal{O}_t$ cần một
+lần chạy \texttt{proposed} riêng. Với một ý tưởng mỗi vòng, bước chọn không có
+ứng viên để so. \texttt{ideas\_per\_iteration} bằng 1 là lựa chọn của tệp cấu
+hình lần chạy này để khỏi chạm trần 20 lời gọi mỗi ngày của
+\texttt{gemini-3.8-flash}. Cấu hình mặc định của nhóm vẫn là ba ý tưởng mỗi vòng.
+
+Tập kiểm tra 500 ảnh làm mỗi ảnh đổi \texttt{test\_accuracy} thêm 0.002.
+$\Delta = -0.016$ ở vòng 3 tương ứng khoảng tám ảnh. Mỗi vòng mới có một hạt
+giống, nên hiệu số chưa tách khỏi dao động của một lần chạy.
+
+Một tiến trình ba vòng hoàn tất trước lần đo đã có \texttt{success=false} ở cả
+ba thí nghiệm: sandbox gọi \texttt{python} với đường dẫn tương đối trong khi
+thư mục làm việc đã là thư mục thí nghiệm, nên trình thông dịch tìm
+\texttt{train.py} ở một đường dẫn bị lặp. \texttt{SandboxRunner} sau đó giải
+đường dẫn tuyệt đối trước khi gọi tiến trình con. Bảng~\ref{tab:e2e-attempt} là
+lần chạy lại sau sửa đó.
+
+Hạn mức miễn phí còn một trần theo phút, 15 lời gọi cho mô hình lite. Lần chạy
+đo được nằm trong trần ngày của mô hình này. Một tài khoản hết 20 lời gọi của
+\texttt{gemini-3.8-flash} không chạy lại được mô hình đó trong cùng ngày.

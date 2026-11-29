@@ -2,7 +2,7 @@
 \label{sec:method}
 % Owner: Cầu
 
-\textit{Chương này chuyển hóa ba mục tiêu đã xác lập ở Chương~\ref{sec:intro} và các khoảng trống nghiên cứu từ Chương~\ref{sec:background} thành thiết kế hệ thống hoàn chỉnh theo hướng tiếp cận từ trên xuống (Top-Down). Mục~3.1 phân tích bốn nhóm yêu cầu kỹ thuật gồm yêu cầu chức năng, phi chức năng, dữ liệu và các ràng buộc vận hành. Mục~3.2 hình thức hóa bài toán đối sánh giữa vòng lặp cơ sở bốn tham số và vòng lặp tự tiến hóa mở rộng tám tham số nhằm khắc phục hiệu ứng domino. Cuối cùng, Mục~3.3 trình bày kiến trúc tổng thể năm thành phần, ba điểm kiểm soát có sự tham gia của con người (Co-pilot), luồng dữ liệu và vòng đời nút trong cây nghiên cứu.}
+\textit{Chương này chuyển hóa ba mục tiêu đã xác lập ở Chương~\ref{sec:intro} và các khoảng trống nghiên cứu từ Chương~\ref{sec:background} thành thiết kế hệ thống hoàn chỉnh theo hướng tiếp cận từ trên xuống (Top-Down). Mục~3.1 phân tích bốn nhóm yêu cầu kỹ thuật và quy định sáu thước đo gắn trực tiếp với ba mục tiêu. Mục~3.2 hình thức hóa bài toán đối sánh giữa vòng lặp cơ sở bốn tham số và vòng lặp tự tiến hóa mở rộng tám tham số nhằm khắc phục hiệu ứng domino. Cuối cùng, Mục~3.3 trình bày kiến trúc tổng thể năm thành phần, ba điểm kiểm soát có sự tham gia của con người (Co-pilot), luồng dữ liệu và vòng đời nút trong cây nghiên cứu.}
 
 % ===========================================================================
 \subsection{\textbf{Requirements Analysis}}
@@ -31,6 +31,39 @@ Dữ liệu đầu vào của hệ thống gồm: (i) yêu cầu nghiên cứu t
 
 \subsubsection{Constraints}
 Trong phạm vi Đồ án Chuyên ngành (ĐACN), hệ thống vận hành dưới bốn ràng buộc thực tế: (1) chạy kiểm chứng trên CPU máy cá nhân; (2) thời gian thực thi mỗi lần chạy thí nghiệm $\le 120$~giây; (3) mỗi lượt kiểm tra tính mới chỉ truy vấn tối đa 3~bản tóm tắt arXiv (không tải toàn văn PDF) với thời gian chờ tối đa 30~giây; và (4) số lần tự sửa lỗi tối đa cho mỗi ý tưởng là $K = 3$ (tổng cộng tối đa 4~lần chạy).
+
+\subsubsection{Evaluation Criteria}
+\label{sec:evaluation}
+
+Sáu thước đo dưới đây là cách kiểm tra ba mục tiêu ở Mục~1.2. Mỗi thước đo đọc từ bản ghi hệ thống đã sinh ra, không lấy từ nhận xét tự do của LLM. Bảng~\ref{tab:evaluation-criteria} gắn từng thước đo với mục tiêu mà nó kiểm tra và với tệp hoặc trường chứa số liệu.
+
+\begin{table}[htbp]
+\centering
+\caption{Sáu thước đo và mục tiêu tương ứng.}
+\label{tab:evaluation-criteria}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}
+                             >{\raggedright\arraybackslash}p{2.2cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Thước đo} & \textbf{Mục tiêu} & \textbf{Cách đọc từ bản ghi} \\
+\midrule
+$\Delta$ metric & 1 & Hiệu số đo chính so với mốc gốc $B_0$ trong $G$, cùng chiều ``dương là tốt hơn'' theo công thức~(\ref{eq:delta}). \\
+Experiment Success Rate & 1 và 2 & Tỉ lệ \texttt{ExperimentResult.success = true} trên số lần chạy. Thành công nghĩa là chương trình ghi được \texttt{metrics.json} hợp lệ, không có nghĩa giả thuyết đã đúng. \\
+Novelty provenance & 2 & \texttt{NoveltyAssessment.matched\_papers} và \texttt{queries\_used} chỉ chứa URL và truy vấn do lượt gọi arXiv trả về. \\
+Reproducibility & 2 & Cùng seed, cùng diff và cùng \texttt{metrics.json} thì lần chạy lại cho cùng số đo chính. \\
+Cost / API calls & 3 & \texttt{Budget.llm\_calls\_used}, số thí nghiệm và số truy vấn arXiv; mỗi lượt novelty tối đa 3 tóm tắt, mỗi ý tưởng tối đa 4 lần chạy. \\
+Wall-clock time & 3 & \texttt{execution\_time\_seconds} của từng lần sandbox, cộng với thời gian cả vòng khi có nhật ký vòng lặp. Mỗi lần chạy mã có trần 120 giây. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Mục tiêu 1} được kiểm bằng $\Delta$ metric và bằng cách đọc Experiment Success Rate cùng trạng thái nút. $\Delta > 0$ nghĩa là ý tưởng mới cải thiện đúng hướng của số đo chính so với mốc gốc đã neo trong $G$, nên tinh chỉnh không được tính là tiến bộ nếu chỉ đổi câu chữ giả thuyết. Experiment Success Rate tách lần chạy hỏng khỏi lần chạy có số đo: nút \texttt{BUGGY} sau $K$ lần sửa là lỗi mã, không bị ghi thành một giả thuyết đã bị bác. Việc có nhớ hướng thất bại hay không được thấy ở chỗ $M_t$ không đề xuất lại cùng một giả thuyết đã có $\Delta \le 0$ hoặc đã \texttt{BUGGY}.
+
+\textbf{Mục tiêu 2} được kiểm bằng Experiment Success Rate, Novelty provenance và Reproducibility. Một ý tưởng chỉ có bằng chứng thực nghiệm khi sandbox đặt \texttt{success = true} và \texttt{metrics} khác rỗng. Tính mới chỉ có căn cứ tài liệu khi \texttt{matched\_papers} là URL arXiv của đúng lượt truy vấn, không phải định danh do LLM tự điền; nếu arXiv không trả bài, \texttt{is\_novel} bị đặt \texttt{false} vì không đủ bằng chứng. Reproducibility yêu cầu lần chạy lại cùng seed, cùng diff và cùng bài toán chuẩn cho cùng số đo chính trong \texttt{metrics.json}.
+
+\textbf{Mục tiêu 3} được kiểm bằng Cost / API calls và Wall-clock time. Chi phí ở bản ĐACN đếm số lần gọi, chưa quy ra USD: một vòng dừng khi hết ngân sách LLM hoặc hết số thí nghiệm, và không vượt trần 3 tóm tắt arXiv hay 4 lần chạy cho một ý tưởng. Thời gian tường được lấy từ đồng hồ sandbox, không lấy từ ước lượng của mô hình. Độ tin cậy của điểm phản biện không nằm trong hai thước đo này; điểm $R_t$ chỉ được đọc sau khi đã có $\Delta$ và cờ \texttt{success}, và bị hạ xuống không quá 4 khi thí nghiệm thất bại.
 
 % ===========================================================================
 \subsection{\textbf{Problem Formulation: Baseline vs. Self-Evolving Loop}}

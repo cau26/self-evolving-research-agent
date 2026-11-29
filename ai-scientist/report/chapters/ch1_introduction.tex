@@ -25,6 +25,8 @@ Từ những vấn đề trên, mục tiêu tối thượng của đề tài là
 
 \textbf{Mục tiêu thứ ba (Objective 3)} là \textbf{tối ưu chi phí thử nghiệm và nâng cao độ tin cậy của quá trình đánh giá}. Hệ thống kiểm soát chi phí vận hành thông qua việc giới hạn lượt truy vấn tài liệu, kiểm soát số lần tự sửa lỗi và ưu tiên các mô hình ngôn ngữ nhẹ/chi phí thấp, đồng thời kết hợp chỉ số thực nghiệm đo được với phản biện có cấu trúc và các điểm kiểm soát có sự tham gia của con người (Co-pilot) để hạn chế xu hướng đánh giá quá lạc quan của AI Reviewer.
 
+Sáu thước đo dùng để kiểm tra ba mục tiêu này, gồm $\Delta$ metric, Experiment Success Rate, Novelty provenance, Reproducibility, Cost/API calls và Wall-clock time, được định nghĩa ở Mục~\ref{sec:evaluation}.
+
 Về \textbf{phạm vi triển khai hai giai đoạn}: trong khuôn khổ \textbf{Đồ án Chuyên ngành (ĐACN)}, nhóm hoàn thiện thiết kế kiến trúc vòng lặp tự tiến hóa mở rộng và hiện thực bản \textbf{Baseline gọn nhẹ chạy End-to-End} (trên hai benchmark \texttt{Fashion-MNIST} và \texttt{Toy Diffusion 2D}) để chứng minh tính khả thi mà vẫn tiết kiệm chi phí thử-sai ban đầu. Sang \textbf{Đồ án Tốt nghiệp (ĐATN)}, nhóm sẽ kích hoạt đầy đủ các cơ chế tiến hóa nâng cao, chạy thực nghiệm đối sánh có kiểm soát (Baseline vs.\ Đề xuất), đóng gói Docker và đẩy hệ thống lên hạ tầng GPU đám mây (Cloud).
 
 \subsection{\textbf{Thesis Structure}}
