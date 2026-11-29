@@ -159,6 +159,7 @@ class LLMClient:
                 model=resolved_model,
                 google_api_key=api_key,
                 temperature=temperature,
+                transport="rest",
                 timeout=_GEMINI_TIMEOUT_SECONDS,
                 max_retries=_GEMINI_MAX_ATTEMPTS,
             )

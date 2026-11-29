@@ -1,14 +1,64 @@
 \section{Conclusion and Future Work}
+\label{sec:conclusion}
 % Owner: Cầu
 
-\subsection{\textbf{Conclusion}}
-% TODO [Cầu]: Summarize achievements of the Specialized Project (ĐACN):
-% - Comprehensive survey of automated scientific discovery agents.
-% - Formalization of the 8-parameter self-evolving loop to eliminate domino effects.
-% - Modular LangChain + Pydantic implementation with 42 passing unit tests and verified baselines.
+\textit{Chương này tổng kết các kết quả đã đạt được trong khuôn khổ Đồ án Chuyên ngành (ĐACN) và định hướng phát triển cho giai đoạn Đồ án Tốt nghiệp (ĐATN). Mục~6.1 tóm tắt ngắn gọn toàn bộ quá trình nghiên cứu và hiện thực hệ thống. Mục~6.2 đối chiếu trực tiếp mức độ hoàn thành của từng mục tiêu đã đặt ra ở Chương~\ref{sec:intro} bằng các bằng chứng kiểm thử và số liệu thực nghiệm. Cuối cùng, Mục~6.3 rút ra các bài học kỹ thuật cốt lõi và Mục~6.4 trình bày lộ trình mở rộng lên ĐATN.}
 
-\subsection{\textbf{Future Work (Graduation Thesis Roadmap)}}
-% TODO [Cầu]: Outline concrete plan for the Graduation Thesis (ĐATN):
-% 1. Complete full 8-parameter proposed loop (Memory Mt, Causal Diagnosis Dt, Tree Evolution Ot, Budget Bt).
-% 2. Run controlled ablation experiments (4-param Baseline vs. 8-param Proposed) across multiple seeds.
-% 3. Containerize sandbox with Docker and deploy on Cloud GPU infrastructure (AWS / GCP / RunPod).
+% ===========================================================================
+\subsection{\textbf{Summary}}
+\label{sec:summary}
+
+Trong phạm vi ĐACN, nhóm đã thực hiện đầy đủ các bước từ khảo sát học thuật đến thiết kế kiến trúc và hiện thực hệ thống nghiên cứu khoa học tự động:
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item Khảo sát và đối chiếu ba công trình tiêu biểu gồm \textit{The AI Scientist}, \textit{Agent Laboratory} và \textit{The AI Scientist-v2}, làm rõ khoảng trống về hiện tượng cố định giả thuyết, hiệu ứng domino và thiên lệch đánh giá của LLM.
+    \item Hình thức hóa bài toán đối sánh giữa vòng lặp cơ sở bốn tham số ($I_t, L_t, E_t, R_t$) và vòng lặp tự tiến hóa mở rộng tám tham số ($I_t, L_t, E_t, R_t, M_t, G, D_t, \mathcal{O}_t, [B_t]$), đồng thời thiết kế kiến trúc mô-đun năm thành phần kèm ba điểm kiểm soát Co-pilot.
+    \item Hiện thực hoàn chỉnh mã nguồn gồm năm tác tử chuyên trách, lớp gọi LLM đa nhà cung cấp (\texttt{LLMClient} hỗ trợ REST, timeout và tự chờ rate-limit), môi trường thực thi cô lập (\texttt{SandboxRunner}), bộ điều phối (\texttt{IterationManager}, \texttt{Budget}, \texttt{Store}, \texttt{SelectionStrategy}), hai bài toán chuẩn PyTorch (\texttt{Toy Diffusion 2D} với KL mốc gốc `1.387` và \texttt{Fashion-MNIST thu gọn} với độ chính xác mốc gốc `0.688`), đạt \textbf{56/56 kiểm thử tự động}.
+    \item Thực thi thành công \textbf{3 vòng lặp End-to-End chế độ baseline} trên \texttt{Fashion-MNIST thu gọn} với API Gemini và arXiv thật (`Experiment Success Rate 3/3`, `19` lượt gọi API, `176`~giây), cung cấp số liệu thực nghiệm khách quan cho giai đoạn đánh giá tiếp theo.
+\end{enumerate}
+
+% ===========================================================================
+\subsection{\textbf{Achievement of Objectives}}
+\label{sec:achievement}
+
+Vì ba mục tiêu ở Mục~1.2 (Chương~\ref{sec:intro}) được đặt ra cho toàn bộ lộ trình ĐACN và ĐATN, bảng tổng kết dưới đây phân tách rạch ròi giữa **những gì đã hiện thực và kiểm chứng thật trong ĐACN** với **những gì mới dừng ở mức lược đồ dữ liệu, kiểm thử giả lập hoặc cần khắc phục ngay trước bản nộp chính thức**:
+
+\begin{itemize}[itemsep=3pt,topsep=4pt]
+    \item \textbf{Objective 1 (Tiến hóa đúng hướng, khắc phục hiệu ứng domino)} --- \emph{Đã chuẩn hóa lược đồ dữ liệu 8+ tham số và tách vòng sửa lỗi mã nguồn; phần tiến hóa giả thuyết có nhớ chưa được kiểm chứng bằng thực nghiệm thật:}
+    Nhóm đã định nghĩa đầy đủ 12~lớp Pydantic~v2 trong \texttt{src/core/schema.py}, tách biệt vòng sửa lỗi kỹ thuật ($K \le 3$ trong \texttt{ExperimentAgent} với ràng buộc giữ nguyên giả thuyết) khỏi bước sinh ý tưởng, đồng thời cài đặt lớp neo mục tiêu $G$ và bộ nhớ tích lũy $M_t$ (\texttt{CumulativeMemory}) trong \texttt{IterationManager} (mới xác minh logic qua unit test giả lập). Tuy nhiên, ở bản ĐACN hiện tại: (i) chế độ \texttt{baseline} chưa truyền $(E_t, R_t)$ của vòng trước sang `IdeaGenerator` ở vòng sau nên chưa thể hiện hành vi cập nhật Markov như công thức~(\ref{eq:baseline-loop}); (ii) trong 3~vòng chạy End-to-End thật trên \texttt{Fashion-MNIST}, cả 3~vòng đều cho $\Delta < 0$; và (iii) hàm \texttt{\_update\_memory()} chưa kiểm tra điều kiện $\Delta > 0$, đồng thời \texttt{CausalDiagnosis} ($D_t$) và \texttt{EvolutionOperator} ($\mathcal{O}_t$) mới dừng ở mức khai báo lược đồ dữ liệu.
+
+    \item \textbf{Objective 2 (Thực nghiệm xác thực, không bịa đặt)} --- \emph{Đạt cơ chế ràng buộc nguồn trích dẫn và trích xuất số đo từ tệp chạy thật; còn thiếu bước chạy lại từ diff và cô lập container:}
+    Mọi giả thuyết từ \texttt{IdeaGenerator} đều kèm dự đoán định lượng; \texttt{NoveltyChecker} khóa chặt nguồn URL vào kết quả thật của \texttt{ArxivSearch} (trả \texttt{is\_novel = false} khi truy vấn rỗng như ở vòng~2, dù độ chính xác đánh giá tính mới học thuật còn bị giới hạn trong tối đa 3~tóm tắt); và \texttt{SandboxRunner} chỉ trích xuất giá trị số từ \texttt{metrics.json} mới sinh trong tiến trình con hiện tại, đạt \texttt{Experiment Success Rate = 3/3} trên \texttt{Fashion-MNIST}. Tuy nhiên, nhóm chưa chạy End-to-End trên \texttt{Toy Diffusion 2D} (đang tiến hành bổ sung), chưa thực hiện phép thử chạy lại từ \texttt{diff\_patch} để kiểm chứng thực tế thước đo \texttt{Reproducibility}, và môi trường chạy hiện mới ở mức \texttt{subprocess} cục bộ.
+
+    \item \textbf{Objective 3 (Tối ưu chi phí và nâng cao độ tin cậy đánh giá)} --- \emph{Đạt giới hạn thời gian và chi phí thử nghiệm cục bộ; phát hiện lỗ hổng truyền mốc gốc vào \texttt{ReviewAgent} và đếm \texttt{Budget}:}
+    Hệ thống kiểm soát tốt thời hạn (`30s` arXiv, `120s` sandbox, $K=3$ lần sửa) và vận hành trọn vẹn 3~vòng End-to-End trên mô hình chi phí thấp (\texttt{gemini-flash-lite-latest}) với `19` lời gọi API thật trong `176`~giây. Tuy vậy, qua phân tích kết quả chạy thật đầu tiên, nhóm tự phát hiện ba thiếu sót kỹ thuật cần vá ngay: (i) `Budget` hiện đếm ở mức bước tác tử nên bỏ sót các lượt gọi LLM bên trong \texttt{ExperimentAgent} và bước 2 của \texttt{NoveltyChecker}; (ii) \texttt{ReviewAgent} chấm `7.5/10` (\texttt{accepted = true}) cho cả 3~vòng có $\Delta < 0$ vì chưa được nạp tự động mốc gốc $B_0 = 0.688$, trường \texttt{primary\_goal} và ràng buộc cưỡng chế theo $\Delta$; và (iii) chế độ Co-pilot hiện mới cài đặt Gate~1, chưa cài đặt Gate~2 và Gate~3.
+\end{itemize}
+
+% ===========================================================================
+\subsection{\textbf{Key Findings}}
+\label{sec:findings}
+
+Qua quá trình xây dựng và phân tích thẳng thắn lần chạy End-to-End đầu tiên, nhóm rút ra bốn bài học kỹ thuật quan trọng:
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Hợp đồng dữ liệu chặt chẽ giúp kiểm thử nhanh nhưng không thay thế được chạy thật:} Bộ 56/56 unit tests giả lập chạy trong `2.2`~giây giúp bắt sớm lỗi logic cục bộ, nhưng chỉ khi chạy End-to-End thật mới lộ ra các lỗi tích hợp như lặp đường dẫn tương đối trong \texttt{SandboxRunner}, thiếu truyền $B_0$ và `primary\_goal` tới \texttt{ReviewAgent}, hay \texttt{Budget} đếm thiếu lượt gọi LLM.
+    \item \textbf{Tách biệt điều kiện thành công kỹ thuật và hiệu quả khoa học:} Cả ba thí nghiệm đều chạy thành công (`success = true`) nhưng giảm độ chính xác ($\Delta < 0$) vì \texttt{IdeaGenerator} chưa nhận ngữ cảnh cấu hình mốc gốc (`epochs=1`, `train\_loss=1.668`) nên đề xuất kỹ thuật chống overfitting cho mô hình đang underfitting. Đồng thời, \texttt{ReviewAgent} cần bị khóa cứng ngưỡng chấp thuận theo $\Delta > 0$ thay vì chỉ dựa vào `success = true`.
+    \item \textbf{Lỗi tải lại dữ liệu trong thư mục cô lập:} Việc đặt đường dẫn dữ liệu tương đối theo vị trí tệp khiến mỗi vòng sandbox của \texttt{Fashion-MNIST} phải tải lại bộ dữ liệu từ mạng (`~28s` tải + `~3s` huấn luyện thay vì `2.1s`).
+    \item \textbf{Tính ổn định của hạ tầng gọi API:} Hạn mức miễn phí theo ngày (`20` lời gọi/ngày với \texttt{gemini-3.8-flash}) và theo phút (`15` lời gọi/phút với bản lite), cùng hiện tượng treo kết nối gRPC mặc định, đòi hỏi \texttt{LLMClient} phải dùng giao thức REST, timeout dài hơn cho structured output và tự đợi rate-limit.
+\end{enumerate}
+
+% ===========================================================================
+\subsection{\textbf{Future Directions (Immediate Fixes \& Graduation Thesis Roadmap)}}
+\label{sec:future-work}
+
+\paragraph{Khắc phục ngay trước bản nộp chính thức ĐACN (06/12/2026):}
+\begin{enumerate}[itemsep=1pt,topsep=2pt]
+    \item Nạp tự động mốc gốc $B_0$ từ \texttt{baseline\_out/metrics.json} và giữ trường \texttt{primary\_goal} trong \texttt{ExperimentResult} để \texttt{IdeaGenerator} biết ngữ cảnh bài toán và \texttt{ReviewAgent} cưỡng chế hạ điểm khi $\Delta \le 0$.
+    \item Đồng bộ \texttt{Budget.llm\_calls\_used} trực tiếp với \texttt{LLMClient.call\_count}, bổ sung điều kiện $\Delta > 0$ vào \texttt{\_update\_memory()}, và truyền phản hồi $(I_t, L_t, E_t, R_t)$ ở chế độ \texttt{baseline}.
+    \item Dùng chung bộ nhớ đệm dữ liệu (\texttt{data/}) cho \texttt{Fashion-MNIST} và hoàn tất chạy End-to-End trên cả \texttt{Toy Diffusion 2D} lẫn chế độ \texttt{proposed}.
+\end{enumerate}
+
+\paragraph{Lộ trình phát triển lên Đồ án Tốt nghiệp (ĐATN):}
+\begin{enumerate}[itemsep=1pt,topsep=2pt]
+    \item Kích hoạt đầy đủ \texttt{CausalDiagnosis} ($D_t$), các toán tử tìm kiếm cây \texttt{EvolutionOperator} ($\mathcal{O}_t$) và theo dõi chi phí token/USD thực tế trong \texttt{BudgetState} ($B_t$).
+    \item Chạy thực nghiệm đối sánh có kiểm soát (Baseline 4~tham số vs. Proposed 8+~tham số) trên nhiều hạt giống ngẫu nhiên (multi-seed) để đo độ lệch chuẩn và khả năng chống hiệu ứng domino.
+    \item Đóng gói sandbox bằng Docker (`network=none`, giới hạn CPU/RAM) và đẩy hệ thống lên hạ tầng GPU đám mây (Cloud).
+\end{enumerate}
