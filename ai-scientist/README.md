@@ -85,19 +85,11 @@ flowchart TD
     IterMgr -->|Budget / Max Iter| Done(["Final Best Solution & Report"])
 ```
 
-## Kiểm tra entry point
+## Chạy
 
-Chạy từ thư mục gốc của dự án:
+Mọi lệnh dưới đây chạy trong thư mục `ai-scientist`.
 
-```powershell
-python -m src.main
-python -m src.main --help
-```
-
-Entry point chỉ thông báo skeleton đã sẵn sàng, chưa chạy nghiên cứu.
-Không cần cài thư viện để chạy bước này.
-
-Chuẩn bị môi trường để dùng Planner:
+Chuẩn bị môi trường:
 
 ```powershell
 python -m venv .venv
@@ -107,7 +99,59 @@ Copy-Item .env.example .env
 ```
 
 Dependencies huấn luyện cho các bài toán mẫu được khai báo trong
-`benchmarks/requirements.txt`.
+`benchmarks/requirements.txt`. Cài thêm PyTorch bản CPU nếu máy chưa có:
+
+```powershell
+python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+python -m pip install matplotlib numpy
+```
+
+Điền khóa vào `.env`. File này đã được git bỏ qua. `configs/models.yaml` để
+`model` là `null`, nên tên mô hình lấy từ `LLM_MODEL`.
+
+```text
+GOOGLE_API_KEY=khóa_gemini
+LLM_MODEL=gemini-flash-lite-latest
+```
+
+`gemini-3.8-flash` trên hạn mức miễn phí chỉ có 20 lời gọi `generateContent`
+mỗi ngày. `gemini-flash-lite-latest` có trần riêng, khoảng 15 lời gọi mỗi phút.
+
+### Baseline viết tay
+
+Hai lệnh này không gọi LLM. Mỗi lệnh ghi `metrics.json` và biểu đồ vào
+`baseline_out/` của bài toán đó.
+
+```powershell
+python benchmarks/toy_diffusion/train.py
+python benchmarks/f_mnist/train.py
+```
+
+### Vòng baseline end-to-end
+
+`configs/default.yaml` dùng mẫu `benchmarks/f_mnist`, chế độ `baseline`,
+3 vòng và 3 ý tưởng mỗi vòng. Một ý tưởng được chọn sẽ chạy trong sandbox
+tối đa 120 giây, và Experiment Agent được sửa tối đa 3 lần.
+
+```powershell
+python -m src.main --help
+python -m src.main --request "Improve the reduced Fashion-MNIST classifier so test accuracy rises above the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3
+```
+
+Log nằm trong `runs/`. Thêm `--run-dir runs/e2e_fmnist_baseline` để ghi vào
+một thư mục riêng. Thêm `--interactive` nếu muốn dừng ở cổng duyệt của co-pilot.
+`--loop-mode proposed` chạy vòng có bộ nhớ tích lũy.
+
+Lần đo trong báo cáo dùng một ý tưởng mỗi vòng để khỏi chạm trần 20 lời gọi
+mỗi ngày:
+
+```powershell
+python -m src.main --config configs/e2e_fmnist_baseline.yaml --request "Improve the reduced Fashion-MNIST classifier so test accuracy rises above the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3 --run-dir runs/e2e_fmnist_baseline
+```
+
+Khi xong, terminal in trạng thái từng vòng. Chi tiết nằm ở
+`runs/e2e_fmnist_baseline/iteration_001.json` đến `iteration_003.json`, cùng
+`metrics.json` trong thư mục `iter_00N_<idea_id>/baseline_out/`.
 
 ## Planner — mốc 1
 

@@ -1,0 +1,15 @@
+# One local baseline run on reduced Fashion-MNIST.
+# ideas_per_iteration is 1 so three iterations stay inside the
+# Gemini free-tier daily request cap (20 generateContent calls per model).
+project_name: research-agent-loop
+run_dir: runs/e2e_fmnist_baseline
+template_dir: benchmarks/f_mnist
+loop_mode: baseline
+max_iterations: 3
+ideas_per_iteration: 1
+selection_strategy: highest_score
+budget:
+  max_llm_calls: 50
+  max_experiments: 10
+sandbox:
+  timeout_seconds: 120
