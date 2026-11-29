@@ -2,8 +2,6 @@
 \label{sec:experiments}
 % Owners: Tuấn/Cầu (5.1), Nhân (5.2, 5.3, 5.4)
 
-\textit{Chương này trình bày kết quả thực nghiệm trên hai bài toán chuẩn và các lần chạy vòng lặp End-to-End thực tế. Mục~5.1 mô tả cấu hình mô hình ngôn ngữ, tham số lời nhắc và các giới hạn vận hành. Mục~5.2 báo cáo số đo mốc gốc viết tay cho Toy Diffusion~2D và Fashion-MNIST thu gọn. Mục~5.3 ghi nhận kết quả hai lần chạy ba vòng lặp chế độ baseline gọi trực tiếp API và arXiv thật trên cả hai bài toán. Cuối cùng, Mục~5.4 phân tích những phát hiện bước đầu cùng các giới hạn hiện tại của phiên bản ĐACN.}
-
 \subsection{\textbf{Experimental Setup}}
 \label{sec:experimental-setup}
 % Phụ trách: Tuấn; thông tin máy chạy benchmark được trình bày ở Mục 5.2.
@@ -297,9 +295,12 @@ tiến trình thứ hai, nên tiêu chí này chưa được kiểm bằng một
 \texttt{ResearchPlan} lưu \texttt{baseline\_metrics} bằng một từ điển rỗng, vì
 câu yêu cầu không chứa số 0.688 và Planner không đọc \texttt{metrics.json} của
 mốc gốc. Review Agent nhận đúng từ điển rỗng đó, không nhận \texttt{primary\_goal}.
-Cả ba vòng vẫn được chấm 7.5/10 và \texttt{accepted=true}. Lời phản biện của
+Cả ba vòng vẫn được chấm 7.5/10, \texttt{accepted=true} và
+\texttt{hypothesis\_confirmed=true}, dù $\Delta < 0$. Lời phản biện của
 vòng 3 nói thiếu so sánh với mốc gốc. Điểm này là nhận xét của mô hình khi
-không có $m_0$, không phải một xác nhận khoa học độc lập với $\Delta$.
+không có $m_0$. Theo Mục~\ref{sec:evaluation}, $\Delta \le 0$ không phải tiến bộ,
+nên cờ \texttt{hypothesis\_confirmed} không được đọc thành kết luận giả thuyết
+đã tiến hóa đúng hướng.
 
 Cost/API calls được dựng lại từ các bước đã chạy và dòng \texttt{attempt} trong
 log. \texttt{Budget} ghi một lần cho mỗi bước tác tử:
@@ -365,7 +366,8 @@ Ba lần kiểm tra tính mới đều có truy vấn và ba URL. Vòng 1 đư�
 (\texttt{2506.06185}, \texttt{2604.11744}, \texttt{2506.11378}). Đây vẫn là
 tính mới có chặn, không phải kết luận lịch cosine chưa có trong tài liệu.
 
-Review Agent lại chấm cả ba vòng 7.5/10 và \texttt{accepted=true}.
+Review Agent lại chấm cả ba vòng 7.5/10, \texttt{accepted=true} và
+\texttt{hypothesis\_confirmed=true}, kể cả vòng 2 với $\Delta = -0.011$.
 \texttt{baseline\_metrics} trong kế hoạch cũng là từ điển rỗng. Lời phản biện
 của vòng 1 nói không có so sánh với mốc gốc. Điểm 7.5 vì vậy không phân biệt
 vòng có $\Delta = +0.073$ với vòng có $\Delta = -0.011$.
@@ -383,19 +385,34 @@ gian gần với thời gian huấn luyện của mốc gốc viết tay, \textt
 \subsection{\textbf{Discussion and Limitations}}
 \label{sec:limitations}
 
-Hai lần chạy trả lời cho luồng \texttt{baseline} đang cài đặt, không phải cho
-công thức~(\ref{eq:baseline-loop}) đủ bốn đầu vào. Mỗi vòng, Idea Generator chỉ
-nhận lại kế hoạch gốc. Lịch sử chỉ vào Novelty Checker và, khi có nhiều ứng
-viên, vào Selection Strategy. Với một ý tưởng mỗi vòng, ý tưởng bị đánh không
-mới vẫn được thí nghiệm. Vòng 3 của Toy Diffusion lặp lịch cosine của vòng 1
-và cho cùng một KL. Đó là hệ quả trực tiếp của việc không đưa $(E_{t-1}, R_{t-1})$
-vào lần sinh ý tưởng sau.
+Kết luận của hai lần chạy là tác tử chưa tự tiến hóa. Chương~\ref{sec:background}
+đặt khoảng trống của các hệ thống đã khảo sát ở chỗ ý tưởng chưa được cập nhật
+từ bằng chứng: vòng sau phải sinh giả thuyết mới theo
+$I_{t+1} = f(I_t, L_t, E_t, R_t)$. Mục~\ref{sec:evaluation} đặt tiến bộ đúng hướng
+ở $\Delta > 0$. Một trong hai điều này vắng thì lần chạy không được kết luận là
+tự tiến hóa. Cờ \texttt{success=true} chỉ nghĩa là có \texttt{metrics.json}.
+Cờ \texttt{accepted=true} và \texttt{hypothesis\_confirmed=true} là nhận xét của
+Review Agent, không thay cho $\Delta$.
 
-Trên Fashion-MNIST, cả ba $\Delta$ âm là hệ quả của mốc gốc underfit cộng với
-ba can thiệp chính quy hóa, như đã nêu ở trên. Trên Toy Diffusion, hai vòng
-hạ được KL so với mốc gốc viết tay. Kết quả dương này chỉ đúng cho một hạt
-giống và một lịch cosine. Nhóm chưa tách phần cải thiện khỏi dao động của hạt
-giống.
+Trên Fashion-MNIST, $\Delta$ của cả ba vòng đều âm: $-0.076$, $-0.044$ và
+$-0.016$. Review Agent vẫn xác nhận giả thuyết. Đó là chấp nhận một bước đi lùi
+so với mốc gốc, đúng trường hợp feedback cảnh báo khi $\Delta < 0$ mà báo cáo
+lại đọc thành tiến hóa. Nguyên nhân số đo giảm đã nêu ở trên: mốc một epoch còn
+underfit, còn ba ý tưởng đều là chính quy hóa.
+
+Trên Toy Diffusion, vòng 1 và vòng 3 có $\Delta = +0.073$, vòng 2 có
+$\Delta = -0.011$. Hai vòng dương là một lịch cosine chạy tốt hơn mã mốc gốc
+viết tay, trên một hạt giống. Vòng 3 lặp giả thuyết vòng 1 và cho cùng KL, vì
+Idea Generator của vòng sau không nhận $(E_{t-1}, R_{t-1})$. Một ý tưởng đơn lẻ
+hạ được KL chưa phải một chuỗi giả thuyết tiến hóa theo bằng chứng. Vòng 2 vẫn
+bị ghi \texttt{hypothesis\_confirmed=true} dù $\Delta < 0$. Nhóm chưa tách phần
+$\Delta$ dương khỏi dao động của hạt giống.
+
+Hai lần chạy vì vậy chỉ mô tả luồng \texttt{baseline} đang cài đặt. Mỗi vòng,
+Idea Generator chỉ nhận lại kế hoạch gốc. Lịch sử chỉ vào Novelty Checker và,
+khi có nhiều ứng viên, vào Selection Strategy. Với một ý tưởng mỗi vòng, ý tưởng
+bị đánh không mới vẫn được thí nghiệm. Việc không đưa $(E_{t-1}, R_{t-1})$ vào
+lần sinh ý tưởng sau là lý do vòng 3 của Toy Diffusion lặp vòng 1.
 
 Điểm phản biện 7.5/10 ở cả sáu vòng không được dùng làm bằng chứng giả thuyết
 đúng. Review Agent không có $m_0$. Khi thí nghiệm thất bại, mã vẫn hạ điểm
