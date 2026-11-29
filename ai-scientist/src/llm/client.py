@@ -200,10 +200,14 @@ class LLMClient:
         return ChatOpenAI(**kwargs)
 
     def _invoke(self, runnable: Any, messages: list[BaseMessage]) -> Any:
-        """Invoke a chat model, waiting out short Gemini per-minute rate limits."""
+        """Invoke a chat model, waiting out short Gemini rate limits and 503 spikes."""
         try:
-            from langchain_google_genai.chat_models import GoogleRateLimitError
+            from langchain_google_genai.chat_models import (
+                GoogleAPIError,
+                GoogleRateLimitError,
+            )
         except ImportError:
+            GoogleAPIError = ()  # type: ignore[misc, assignment]
             GoogleRateLimitError = ()  # type: ignore[misc, assignment]
 
         waits = 0
@@ -221,6 +225,12 @@ class LLMClient:
                     raise
                 waits += 1
                 time.sleep(delay + 1)
+            except GoogleAPIError as exc:
+                overloaded = "503" in str(exc) or "UNAVAILABLE" in str(exc)
+                if not overloaded or waits >= _RATE_LIMIT_EXTRA_WAITS:
+                    raise
+                waits += 1
+                time.sleep(20)
 
     def complete(
         self,

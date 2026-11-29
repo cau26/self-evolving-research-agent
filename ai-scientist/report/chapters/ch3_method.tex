@@ -59,11 +59,11 @@ Wall-clock time & 3 & \texttt{execution\_time\_seconds} của từng lần sandb
 \end{tabularx}
 \end{table}
 
-\textbf{Mục tiêu 1} được kiểm bằng $\Delta$ metric và bằng cách đọc Experiment Success Rate cùng trạng thái nút. $\Delta > 0$ nghĩa là ý tưởng mới cải thiện đúng hướng của số đo chính so với mốc gốc đã neo trong $G$, nên tinh chỉnh không được tính là tiến bộ nếu chỉ đổi câu chữ giả thuyết. Experiment Success Rate tách lần chạy hỏng khỏi lần chạy có số đo: nút \texttt{BUGGY} sau $K$ lần sửa là lỗi mã, không bị ghi thành một giả thuyết đã bị bác. Việc có nhớ hướng thất bại hay không được thấy ở chỗ $M_t$ không đề xuất lại cùng một giả thuyết đã có $\Delta \le 0$ hoặc đã \texttt{BUGGY}.
+\textbf{Mục tiêu 1} được kiểm bằng $\Delta$ metric và bằng cách đọc Experiment Success Rate cùng trạng thái nút. $\Delta > 0$ nghĩa là ý tưởng mới cải thiện đúng hướng của số đo chính so với mốc gốc đã neo trong $G$, nên tinh chỉnh không được tính là tiến bộ nếu chỉ đổi câu chữ giả thuyết. Experiment Success Rate tách lần chạy hỏng khỏi lần chạy có số đo: nút \texttt{BUGGY} sau $K$ lần sửa là lỗi mã, không bị ghi thành một giả thuyết đã bị bác. Tiêu chí thiết kế cho bộ nhớ là không đề xuất lại một giả thuyết đã có $\Delta \le 0$ hoặc đã \texttt{BUGGY}. Hàm cập nhật bộ nhớ hiện ghi nhận xét được chấp nhận vào \texttt{verified\_insights} mà chưa kiểm tra $\Delta$, nên điều kiện này chưa được cưỡng chế trong code.
 
 \textbf{Mục tiêu 2} được kiểm bằng Experiment Success Rate, Novelty provenance và Reproducibility. Một ý tưởng chỉ có bằng chứng thực nghiệm khi sandbox đặt \texttt{success = true} và \texttt{metrics} khác rỗng. Tính mới chỉ có căn cứ tài liệu khi \texttt{matched\_papers} là URL arXiv của đúng lượt truy vấn, không phải định danh do LLM tự điền; nếu arXiv không trả bài, \texttt{is\_novel} bị đặt \texttt{false} vì không đủ bằng chứng. Reproducibility yêu cầu lần chạy lại cùng seed, cùng diff và cùng bài toán chuẩn cho cùng số đo chính trong \texttt{metrics.json}.
 
-\textbf{Mục tiêu 3} được kiểm bằng Cost / API calls và Wall-clock time. Chi phí ở bản ĐACN đếm số lần gọi, chưa quy ra USD: một vòng dừng khi hết ngân sách LLM hoặc hết số thí nghiệm, và không vượt trần 3 tóm tắt arXiv hay 4 lần chạy cho một ý tưởng. Thời gian tường được lấy từ đồng hồ sandbox, không lấy từ ước lượng của mô hình. Độ tin cậy của điểm phản biện không nằm trong hai thước đo này; điểm $R_t$ chỉ được đọc sau khi đã có $\Delta$ và cờ \texttt{success}, và bị hạ xuống không quá 4 khi thí nghiệm thất bại.
+\textbf{Mục tiêu 3} được kiểm bằng Cost / API calls và Wall-clock time. Chi phí ở bản ĐACN đếm số lần gọi, chưa quy ra USD: một vòng dừng khi hết ngân sách LLM hoặc hết số thí nghiệm, và không vượt trần 3 tóm tắt arXiv hay 4 lần chạy cho một ý tưởng. \texttt{Budget} ghi một lần cho mỗi bước tác tử, không phải mỗi lời gọi vật lý: Novelty Checker có thể gọi mô hình hai lần trong một lần ghi, còn các lần sửa mã của Experiment Agent không được ghi. Thời gian tường được lấy từ đồng hồ sandbox, không lấy từ ước lượng của mô hình. Độ tin cậy của điểm phản biện không nằm trong hai thước đo này. Khi thí nghiệm thất bại, điểm bị hạ xuống không quá 4. Trong các lần chạy ở Mục~\ref{sec:e2e-results}, Review Agent chưa nhận $m_0$ nên điểm $R_t$ chưa được đọc cùng $\Delta$.
 
 % ===========================================================================
 \subsection{\textbf{Problem Formulation: Baseline vs. Self-Evolving Loop}}
@@ -83,6 +83,8 @@ trong đó $I_t$ là giả thuyết ở vòng $t$, $L_t$ là tri thức đối c
     \item \textbf{Lặp lại hướng đi thất bại:} Không có bộ nhớ tích lũy nên hệ thống có thể đề xuất lại các kỹ thuật hoặc siêu tham số từng thất bại ở các vòng trước.
     \item \textbf{Đánh đồng lỗi mã nguồn với giả thuyết sai:} Khi $E_t$ thất bại do lỗi cú pháp hoặc thiếu thư viện, hàm cập nhật ngắn hạn dễ kết luận nhầm rằng ý tưởng $I_t$ sai và vứt bỏ một giả thuyết tốt.
 \end{enumerate}
+
+Công thức~(\ref{eq:baseline-loop}) là mô hình đối sánh dùng để đặt bài toán. Bản cài đặt \texttt{baseline} đã chạy trong ĐACN là lấy mẫu độc lập, không nhớ: mỗi vòng Idea Generator chỉ nhận lại kế hoạch gốc $G$, không nhận bộ $(I_t, L_t, E_t, R_t)$. Lịch sử ý tưởng đã chạy chỉ được Novelty Checker và Selection Strategy đọc. Việc đưa $(E_{t-1}, R_{t-1})$ vào vòng sau thuộc bước hoàn thiện ở ĐATN.
 
 \subsubsection{Proposed Self-Evolving Formulation (8+ Parameters)}
 Để khắc phục trực tiếp ba sai lệch trên, nhóm đề xuất mở rộng hàm cập nhật ý tưởng lên tám tham số chính (cùng giao diện ngân sách dự phòng $B_t$):
@@ -117,7 +119,7 @@ $B_t$ & Trạng thái ngân sách & Giao diện theo dõi số vòng lặp còn 
 \end{tabularx}
 \end{table}
 
-Về lộ trình hiện thực hai giai đoạn: trong ĐACN, toàn bộ lược đồ dữ liệu cho cả công thức~(\ref{eq:baseline-loop}) và~(\ref{eq:proposed-loop}) đã được thiết kế thống nhất, đồng thời luồng \texttt{baseline} cùng cơ chế bộ nhớ tích lũy $M_t$, neo mục tiêu $G$ và kiểm soát ngân sách $B_t$ của chế độ \texttt{proposed} đã được hiện thực chạy End-to-End. Việc kích hoạt đầy đủ chẩn đoán $D_t$, các toán tử mở rộng cây $\mathcal{O}_t$ và thực nghiệm đối sánh diện rộng trên Cloud GPU thuộc phạm vi ĐATN.
+Về lộ trình hiện thực hai giai đoạn: trong ĐACN, lược đồ dữ liệu cho cả công thức~(\ref{eq:baseline-loop}) và~(\ref{eq:proposed-loop}) đã được thiết kế thống nhất. Luồng \texttt{baseline} đã chạy End-to-End trên Fashion-MNIST thu gọn và Toy Diffusion 2D, với giới hạn nêu trên: Idea Generator không nhận $(E_t, R_t)$. Cơ chế $M_t$ của chế độ \texttt{proposed} có trong \texttt{IterationManager} và được kiểm thử đơn vị, chưa có lần chạy End-to-End với LLM. $D_t$ và $\mathcal{O}_t$ còn ở mức lược đồ. Đối sánh \texttt{baseline} với \texttt{proposed} và triển khai trên Cloud GPU thuộc phạm vi ĐATN.
 
 % ===========================================================================
 \subsection{\textbf{System Design}}

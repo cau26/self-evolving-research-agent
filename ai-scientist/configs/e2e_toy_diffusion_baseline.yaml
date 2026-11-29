@@ -1,0 +1,14 @@
+# One local baseline run on Toy Diffusion 2D.
+# ideas_per_iteration is 1 so three iterations stay inside the free-tier cap.
+project_name: research-agent-loop
+run_dir: runs/e2e_toy_diffusion_baseline
+template_dir: benchmarks/toy_diffusion
+loop_mode: baseline
+max_iterations: 3
+ideas_per_iteration: 1
+selection_strategy: highest_score
+budget:
+  max_llm_calls: 50
+  max_experiments: 10
+sandbox:
+  timeout_seconds: 120
