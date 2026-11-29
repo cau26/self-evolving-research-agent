@@ -1,15 +1,98 @@
 \section{Implementation and Testing}
 \label{sec:impl}
-% Owners: Cầu (4.1, 4.2), Tuấn (4.3.1, 4.3.3, 4.5.1), Nhân (4.3.2, 4.4, 4.5.2)
+% Owners: Cầu (4.1, 4.2, 4.5.3), Tuấn (4.3.1, 4.3.3, 4.5.1), Nhân (4.3.2, 4.4, 4.5.2)
+
+\textit{Chương này trình bày quá trình hiện thực chi tiết hệ thống từ bản thiết kế ở Chương~\ref{sec:method} và kết quả kiểm thử xác minh tính đúng đắn của từng mô-đun. Mục~4.1 giới thiệu ngăn xếp công nghệ, cấu trúc thư mục mã nguồn và cơ chế quản lý cấu hình. Mục~4.2 mô tả lớp hạ tầng lõi gồm các hợp đồng dữ liệu Pydantic~v2, giao diện gọi LLM dùng chung và bộ điều phối vòng lặp. Mục~4.3 và Mục~4.4 lần lượt trình bày chi tiết năm tác tử chuyên trách, môi trường thực thi sandbox cùng hai bài toán chuẩn. Cuối cùng, Mục~4.5 tổng hợp chiến lược và kết quả kiểm thử tự động toàn hệ thống.}
 
 \subsection{\textbf{Tech Stack and Repository Structure}}
-% TODO [Cầu]: Describe Python 3.11+, LangChain, Pydantic v2, PyTorch, arXiv API, and the directory layout of ai-scientist/.
+\label{sec:impl-stack}
+
+\subsubsection{Technology Stack}
+Hệ thống được phát triển trên nền tảng Python (từ phiên bản 3.10 trở lên) với các thư viện chính được quản lý trong tệp \texttt{requirements.txt}:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Khung điều phối LLM và đầu ra có cấu trúc:} \texttt{langchain} ($\ge 0.3.0$), \\
+    \texttt{langchain-google-genai} ($\ge 2.0.0$), \texttt{langchain-openai} ($\ge 0.2.0$), \\
+    \texttt{langchain-community} và \texttt{pydantic} ($\ge 2.0$) để ép kiểu đầu ra JSON tự động.
+    \item \textbf{Truy xuất tài liệu và thực nghiệm học máy:} \texttt{arxiv} ($\ge 2.1$) cho tra cứu tóm tắt bài báo khoa học; \texttt{PyTorch} cho cài đặt và huấn luyện hai bài toán chuẩn trên CPU.
+    \item \textbf{Quản lý cấu hình:} \texttt{PyYAML} ($\ge 6.0$) và \texttt{python-dotenv} để tách biệt tham số thí nghiệm, cấu hình mô hình và khóa API khỏi mã nguồn.
+\end{itemize}
+
+\subsubsection{Repository Structure and Configuration Management}
+Cấu trúc thư mục mã nguồn trong \texttt{ai-scientist/} được tổ chức theo từng lớp chức năng như Bảng~\ref{tab:repo-structure}.
+
+\begin{table}[htbp]
+\centering
+\caption{Cấu trúc thư mục mã nguồn của hệ thống trong \texttt{ai-scientist/}.}
+\label{tab:repo-structure}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.8cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Đường dẫn} & \textbf{Vai trò chính} \\
+\midrule
+\texttt{configs/default.yaml}, \texttt{models.yaml} & Cấu hình vòng lặp (\texttt{loop\_mode}, \texttt{max\_iterations}, \texttt{budget}, \texttt{sandbox}) và thông số mô hình LLM cho từng tác tử. \\
+\texttt{src/core/} & Hạ tầng lõi: \texttt{schema.py}, \texttt{budget.py}, \texttt{store.py}, \texttt{selection\_strategy.py}, \texttt{iteration\_manager.py}. \\
+\texttt{src/llm/client.py} & Lớp bọc \texttt{LLMClient} đa nhà cung cấp và bộ đếm lượt gọi API. \\
+\texttt{src/agents/} & Năm tác tử: \texttt{planner.py}, \texttt{idea\_generator.py}, \texttt{novelty\_checker.py}, \texttt{experiment\_agent.py}, \texttt{review\_agent.py}. \\
+\texttt{src/execution/} & Tương tác ngoài: \texttt{arxiv\_search.py} và \texttt{sandbox\_runner.py}. \\
+\texttt{src/main.py} & Điểm vào dòng lệnh (CLI) ghép nối toàn bộ quy trình End-to-End. \\
+\texttt{benchmarks/} & Hợp đồng đầu ra chung (\texttt{output\_contract.py}) và hai bài toán \texttt{f\_mnist/}, \texttt{toy\_diffusion/}. \\
+\texttt{tests/} & Bộ 56 kiểm thử đơn vị và tích hợp ngoại tuyến kèm dữ liệu giả lập. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Hai tệp YAML cho phép thay đổi chế độ vòng lặp (\texttt{loop\_mode: baseline} hoặc \texttt{proposed}), bài toán chuẩn (\texttt{template\_dir}), giới hạn thời gian sandbox (`120`~giây), ngân sách tối đa và mô hình LLM cho từng tác tử mà không cần chỉnh sửa mã nguồn Python.
 
 \subsection{\textbf{Core Infrastructure and Shared LLM Client}}
-% TODO [Cầu]:
-% - Implementation of src/core/schema.py (Pydantic v2 models \& LoopMode).
-% - Implementation of src/llm/client.py (multi-provider ChatGoogleGenerativeAI / ChatOpenAI, structured output, call\_count).
-% - Implementation status / design of store.py and iteration\_manager.py.
+\label{sec:impl-core}
+
+\subsubsection{Unified Pydantic v2 Data Contracts}
+Tệp \texttt{src/core/schema.py} định nghĩa 12~lược đồ Pydantic~v2 dùng chung cho toàn hệ thống, bảo đảm tính tương thích trực tiếp với cơ chế \texttt{with\_structured\_output} của LangChain và khả năng tuần tự hóa JSON:
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+    \item \textbf{Luồng cơ sở (4~tham số):} \texttt{ResearchPlan}~($G$), \texttt{ResearchIdea}~($I_t$), \\
+    \texttt{NoveltyAssessment}~($L_t$), \texttt{ExperimentResult}~($E_t$) và \texttt{Review}~($R_t$).
+    \item \textbf{Luồng tự tiến hóa 8+~tham số và quản lý cây:} \texttt{CumulativeMemory} ($M_t$), \texttt{CausalDiagnosis} ($D_t$), \texttt{EvolutionOperator} ($\mathcal{O}_t$), \texttt{BudgetState} ($B_t$), \texttt{HumanFeedback} (Gates~1--3), \texttt{TreeNode} và \texttt{IterationRecord}.
+\end{itemize}
+
+\subsubsection{Shared Multi-Provider LLM Client}
+Lớp \texttt{LLMClient} trong \texttt{src/llm/client.py} cung cấp hai phương thức thống nhất là \texttt{complete()} (trả văn bản cho sinh mã nguồn) và \texttt{structured()} (trả đối tượng Pydantic đã xác thực). Tên mô hình được phân giải theo thứ tự ưu tiên: tham số truyền trực tiếp $\rightarrow$ cấu hình riêng của tác tử trong \texttt{models.yaml} $\rightarrow$ cấu hình mặc định $\rightarrow$ biến môi trường \texttt{LLM\_MODEL} $\rightarrow$ giá trị dự phòng (\texttt{gemini-3.8-flash}); nhà cung cấp được suy luận từ trường \texttt{provider} trong YAML hoặc tiền tố tên mô hình. Lớp này hỗ trợ cả \texttt{ChatGoogleGenerativeAI} (giao thức REST, timeout `300s`, tự đợi rate-limit `429` và lỗi `503`) lẫn \texttt{ChatOpenAI} (tương thích OpenAI, DeepSeek và máy chủ Ollama cục bộ), đồng thời tự tăng biến đếm \texttt{call\_count}.
+
+\subsubsection{Core Orchestrator and CLI}
+Bộ điều phối vòng lặp được hiện thực qua bốn thành phần trong \texttt{src/core/} và điểm vào \texttt{src/main.py}:
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+    \item \textbf{\texttt{Budget} (\texttt{budget.py}):} Theo dõi ngưỡng gọi LLM (\texttt{llm\_calls\_used}) và số lần thí nghiệm (\texttt{experiments\_used}); ở bản hiện tại bộ điều phối cộng bộ đếm ở mức bước tác tử nên chưa đồng bộ trực tiếp với \texttt{LLMClient.call\_count}.
+    \item \textbf{\texttt{Store} (\texttt{store.py}):} Lưu bền vững từng vòng lặp thành tệp \texttt{iteration\_XXX.json} (cùng hỗ trợ lưu \texttt{TreeNode}) trong thư mục \texttt{runs/} và đọc lại lịch sử theo đúng thứ tự chỉ số vòng lặp.
+    \item \textbf{\texttt{SelectionStrategy} (\texttt{selection\_strategy.py}):} Lọc bỏ các ý tưởng đã có trong lịch sử phản biện, ưu tiên chọn ý tưởng đầu tiên đạt \texttt{is\_novel = true} và có cơ chế dự phòng chọn ý tưởng hợp lệ đầu tiên chưa chạy nếu chưa có ý tưởng nào đạt ngưỡng tính mới.
+    \item \textbf{\texttt{IterationManager} (\texttt{iteration\_manager.py}):} Điều phối toàn bộ chu trình khép kín như Thuật toán~\ref{alg:orchestrator}, tách biệt thư mục làm việc cho từng ý tưởng (\texttt{iter\_XXX\_idea\_id}), hỗ trợ chế độ tự động (\texttt{auto\_approve = true}) và cổng kiểm soát Co-pilot Gate~1 (\texttt{--interactive}; Gate~2 và Gate~3 mới ở mức giao diện thiết kế). Ở chế độ \texttt{proposed}, bộ điều phối cập nhật \texttt{CumulativeMemory} ($M_t$) và gắn tóm tắt vào ràng buộc của vòng sau mà không làm biến đổi mục tiêu gốc $G$.
+\end{itemize}
+
+\begin{algorithm}[htbp]
+\caption{Vòng lặp điều phối nghiên cứu tổng thể của \texttt{IterationManager}.}
+\label{alg:orchestrator}
+\begin{algorithmic}[1]
+\Require Yêu cầu $q$, ngân sách $B$, số vòng tối đa $T_{\max}$, chế độ \texttt{loop\_mode}
+\Ensure Danh sách bản ghi \texttt{IterationRecord} đã lưu
+\State $G \gets \textsc{Planner.Run}(q)$ \Comment{Neo mục tiêu bất biến}
+\State $M \gets \textsc{CumulativeMemory}()$
+\For{$t \gets 1$ \textbf{to} $T_{\max}$}
+  \If{\textbf{not} $B.\textsc{CanContinue}()$} \textbf{break} \EndIf
+  \State $G_t \gets (\texttt{loop\_mode} = \texttt{proposed}) \;?\; \textsc{AttachMemory}(G, M) : G$
+  \State $\mathcal{I}_t \gets \textsc{IdeaGenerator.Run}(G_t)$
+  \State $\mathcal{L}_t \gets [\textsc{NoveltyChecker.Run}(i, \text{history}) \;\textbf{for}\; i \in \mathcal{I}_t]$
+  \If{\textbf{not} \texttt{auto\_approve} \textbf{and not} \textsc{Gate1Approve}($\mathcal{I}_t, \mathcal{L}_t$)}
+    \State \textsc{Store.Save}(\texttt{IterationRecord} bỏ qua); \textbf{continue}
+  \EndIf
+  \State $I_t^* \gets \textsc{SelectionStrategy.Select}(\mathcal{I}_t, \mathcal{L}_t, \text{reviews})$
+  \If{$I_t^* = \texttt{null}$ \textbf{or not} $B.\textsc{CanContinue}()$} \textbf{break} \EndIf
+  \State $E_t \gets \textsc{ExperimentAgent.Run}(I_t^*, \text{source\_path}, \text{work\_dir})$
+  \State $R_t \gets \textsc{ReviewAgent.Run}(E_t, I_t^*, G)$
+  \If{$\texttt{loop\_mode} = \texttt{proposed}$} \textsc{UpdateMemory}($M, I_t^*, E_t, R_t$) \EndIf
+  \State \textsc{Store.Save}(\texttt{IterationRecord} vòng $t$)
+\EndFor
+\end{algorithmic}
+\end{algorithm}
 
 \subsection{\textbf{Reasoning and Execution Agents}}
 \subsubsection{Planner, Idea Generator, and Novelty Checker}
@@ -227,7 +310,7 @@ Runner tạo ra.}
 \label{tab:experiment-result}
 \small
 \setstretch{1.1}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.4cm}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.8cm}
                              >{\raggedright\arraybackslash}X}
 \toprule
 \textbf{Trường} & \textbf{Ý nghĩa} \\
@@ -545,30 +628,70 @@ Bảng~\ref{tab:unit-tests-experiment} mô tả từng kiểm thử.
 \label{tab:unit-tests-experiment}
 \small
 \setstretch{1.1}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.9cm}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{6.1cm}
                              >{\raggedright\arraybackslash}X}
 \toprule
 \textbf{Kiểm thử} & \textbf{Điều được kiểm tra} \\
 \midrule
-\texttt{test\_success\_reads\_nested\_metrics}
+\texttt{\footnotesize test\_success\_reads\_nested\_metrics}
   & Đọc đúng số đo trong đối tượng \texttt{metrics}, bỏ trường không phải số đo,
     thu được hình vẽ và nhật ký \\
-\texttt{test\_runtime\_error\_is\_captured}
+\texttt{\footnotesize test\_runtime\_error\_is\_captured}
   & Chương trình lỗi trả về \texttt{success = false}; tệp kết quả cũ trong thư
     mục không bị tính \\
-\texttt{test\_timeout\_does\_not\_raise}
+\texttt{\footnotesize test\_timeout\_does\_not\_raise}
   & Chương trình chạy quá 1 giây bị dừng và trả về lỗi \texttt{TimeoutExpired}
     thay vì ném ngoại lệ \\
-\texttt{test\_repairs\_once\_using\_mock\_idea}
+\texttt{\footnotesize test\_repairs\_once\_using\_mock\_idea}
   & Bản mã đầu lỗi, nhật ký lỗi được đưa lại cho LLM, bản sửa chạy được và số
     đo đúng giá trị mong đợi \\
-\texttt{test\_stops\_after\_three\_repairs}
+\texttt{\footnotesize test\_stops\_after\_three\_repairs}
   & LLM luôn trả mã lỗi; tác tử dừng sau đúng bốn lần chạy (một bản đầu và ba
     lần sửa) \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Cả năm kiểm thử đều đạt khi chạy bằng lệnh
-\texttt{python -m unittest tests.test\_experiment\_sandbox -v} từ thư mục
-\texttt{ai-scientist}, tổng thời gian khoảng 1.4 giây.
+Cả năm kiểm thử đều đạt với tổng thời gian khoảng 1.4 giây khi chạy từ thư mục \texttt{ai-scientist} bằng lệnh:
+\begin{center}
+\texttt{\small python -m unittest tests.test\_experiment\_sandbox -v}
+\end{center}
+
+\subsubsection{Core Orchestrator, Review Agent, and Full-Repository Summary}
+\label{sec:test-orchestrator}
+% Phụ trách: Cầu
+
+Để xác minh toàn bộ luồng điều phối và lớp phản biện độc lập với API bên ngoài, nhóm bổ sung 14~kiểm thử đơn vị và tích hợp ngoại tuyến trong \texttt{tests/test\_core\_orchestrator.py} (11~kiểm thử) và \texttt{tests/test\_review\_agent.py} (3~kiểm thử):
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+    \item \textbf{Budget, Store và SelectionStrategy (6~kiểm thử):} Kiểm tra cưỡng chế cả hai giới hạn gọi LLM và thí nghiệm, lưu/đọc lịch sử \texttt{IterationRecord} và \texttt{TreeNode} đúng thứ tự, ưu tiên ý tưởng \texttt{is\_novel = true} và bỏ qua ý tưởng đã review.
+    \item \textbf{IterationManager và CLI (5~kiểm thử):} Kiểm tra vòng lặp End-to-End chế độ \texttt{baseline}, cập nhật \texttt{CumulativeMemory} ở chế độ \texttt{proposed}, bỏ qua thí nghiệm khi Co-pilot Gate~1 từ chối, dừng đúng lúc khi hết ngân sách và phân tích tham số dòng lệnh \texttt{src/main.py}.
+    \item \textbf{ReviewAgent (3~kiểm thử):} Kiểm tra gắn đúng \texttt{idea\_id}, truyền ngữ cảnh \texttt{ResearchIdea}/\texttt{ResearchPlan}, và cưỡng chế điểm $\le 4.0$, \texttt{accepted = false} khi \texttt{success = false}.
+\end{itemize}
+
+Bảng~\ref{tab:test-summary-all} tổng hợp kết quả chạy toàn bộ bộ kiểm thử tự động của repository bằng lệnh \texttt{python -m unittest discover -s tests -v}.
+
+\begin{table}[htbp]
+\centering
+\caption{Tổng hợp kết quả kiểm thử tự động toàn hệ thống.}
+\label{tab:test-summary-all}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.5cm}
+                             >{\raggedright\arraybackslash}X
+                             r r}
+\toprule
+\textbf{Tệp kiểm thử} & \textbf{Phạm vi mô-đun} & \textbf{Đạt / Tổng} & \textbf{Tỉ lệ} \\
+\midrule
+\texttt{\footnotesize test\_planner.py} & \texttt{Planner} & 9 / 9 & 100\% \\
+\texttt{\footnotesize test\_idea\_generator.py} & \texttt{IdeaGenerator} & 10 / 10 & 100\% \\
+\texttt{\footnotesize test\_novelty\_checker.py} & \texttt{NoveltyChecker}, \texttt{ArxivSearch} & 18 / 18 & 100\% \\
+\texttt{\footnotesize test\_experiment\_sandbox.py} & \texttt{ExperimentAgent}, \texttt{SandboxRunner} & 5 / 5 & 100\% \\
+\texttt{\footnotesize test\_core\_orchestrator.py} & \texttt{Budget}, \texttt{Store}, \texttt{Selection}, \texttt{Manager}, CLI & 11 / 11 & 100\% \\
+\texttt{\footnotesize test\_review\_agent.py} & \texttt{ReviewAgent} & 3 / 3 & 100\% \\
+\midrule
+\textbf{Tổng cộng} & \textbf{Toàn bộ 6 bộ kiểm thử} & \textbf{56 / 56} & \textbf{100\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Toàn bộ 56/56~kiểm thử đều đạt (tổng thời gian chạy khoảng 2.19~giây), xác nhận tính đúng đắn về mặt logic, hợp đồng dữ liệu và khả năng chịu lỗi của toàn bộ hệ thống trước khi chạy thực nghiệm với API thật.

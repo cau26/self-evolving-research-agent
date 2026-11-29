@@ -27,7 +27,7 @@
 \end{itemize}
 
 \subsubsection{Data Requirements}
-Dữ liệu đầu vào của hệ thống gồm: (i) yêu cầu nghiên cứu từ người dùng, (ii) tệp cấu hình vòng lặp và mô hình ngôn ngữ (YAML), (iii) mã nguồn mẫu của bài toán chuẩn (`Fashion-MNIST` hoặc `Toy Diffusion 2D`), và (iv) bản tóm tắt bài báo khoa học trả về từ arXiv API. Dữ liệu đầu ra của mỗi vòng lặp được lưu trữ bền vững trên đĩa gồm: bản ghi `IterationRecord` (JSON), cấu trúc nút cây `TreeNode` (JSON), tệp `metrics.json`, bản vá `diff_patch` và các biểu đồ trực quan hóa (PNG).
+Dữ liệu đầu vào của hệ thống gồm: (i) yêu cầu nghiên cứu từ người dùng, (ii) tệp cấu hình vòng lặp và mô hình ngôn ngữ (YAML), (iii) mã nguồn mẫu của bài toán chuẩn (\texttt{Fashion-MNIST} hoặc \texttt{Toy Diffusion 2D}), và (iv) bản tóm tắt bài báo khoa học trả về từ arXiv API. Dữ liệu đầu ra của mỗi vòng lặp được lưu trữ bền vững trên đĩa gồm: bản ghi \texttt{IterationRecord} (JSON), cấu trúc nút cây \texttt{TreeNode} (JSON), tệp \texttt{metrics.json}, bản vá \texttt{diff\_patch} và các biểu đồ trực quan hóa (PNG).
 
 \subsubsection{Constraints}
 Trong phạm vi Đồ án Chuyên ngành (ĐACN), hệ thống vận hành dưới bốn ràng buộc thực tế: (1) chạy kiểm chứng trên CPU máy cá nhân; (2) thời gian thực thi mỗi lần chạy thí nghiệm $\le 120$~giây; (3) mỗi lượt kiểm tra tính mới chỉ truy vấn tối đa 3~bản tóm tắt arXiv (không tải toàn văn PDF) với thời gian chờ tối đa 30~giây; và (4) số lần tự sửa lỗi tối đa cho mỗi ý tưởng là $K = 3$ (tổng cộng tối đa 4~lần chạy).
