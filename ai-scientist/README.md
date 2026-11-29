@@ -140,7 +140,7 @@ python -m src.main --request "Improve the reduced Fashion-MNIST classifier so te
 
 Log nằm trong `runs/`. Thêm `--run-dir runs/e2e_fmnist_baseline` để ghi vào
 một thư mục riêng. Thêm `--interactive` nếu muốn dừng ở cổng duyệt của co-pilot.
-`--loop-mode proposed` chạy vòng có bộ nhớ tích lũy.
+`--loop-mode proposed` chạy vòng có bộ nhớ tích lũy trong mã. Lần đo trong báo cáo chỉ dùng `baseline`.
 
 Lần đo trong báo cáo dùng một ý tưởng mỗi vòng để khỏi chạm trần 20 lời gọi
 mỗi ngày:
@@ -152,6 +152,14 @@ python -m src.main --config configs/e2e_fmnist_baseline.yaml --request "Improve 
 Khi xong, terminal in trạng thái từng vòng. Chi tiết nằm ở
 `runs/e2e_fmnist_baseline/iteration_001.json` đến `iteration_003.json`, cùng
 `metrics.json` trong thư mục `iter_00N_<idea_id>/baseline_out/`.
+
+Lần đo Toy Diffusion 2D dùng cùng kiểu cấu hình:
+
+```powershell
+python -m src.main --config configs/e2e_toy_diffusion_baseline.yaml --request "Reduce the KL divergence of the 2D toy diffusion baseline below the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3 --run-dir runs/e2e_toy_diffusion_baseline
+```
+
+Log tương ứng nằm ở `runs/e2e_toy_diffusion_baseline/`.
 
 ## Planner — mốc 1
 

@@ -61,8 +61,9 @@ Chương trình xác thực lại kế hoạch, kiểm tra số lượng ý tư�
 chối đầu ra sai số lượng hoặc có trường nội dung rỗng. Các giả thuyết được
 chuẩn hóa chữ hoa, chữ thường và khoảng trắng để loại trùng trong cùng một
 lần sinh. ID do chương trình gán bằng UUID, không dùng ID do LLM đề xuất.
-Phiên bản cơ sở sinh ý tưởng ở vòng đầu với \texttt{iteration = 1} và
-\texttt{parent\_idea\_id = null}, sau đó được bộ điều phối kết nối vào vòng lặp nhiều bước.
+Phiên bản cơ sở gán \texttt{iteration = 1} và \texttt{parent\_idea\_id = null}
+cho mọi ý tưởng. Bộ điều phối hiện chưa ghi lại số vòng và ý tưởng cha cho các
+vòng sau, nên các bản ghi trong Mục~\ref{sec:e2e-results} vẫn mang hai giá trị này.
 
 \paragraph{Novelty Checker: đối chiếu lịch sử và tài liệu}
 
@@ -165,9 +166,11 @@ Mục~\ref{sec:gap}.
 
 Mã gốc của bài toán chuẩn không bao giờ bị ghi đè. Mỗi ý tưởng có thư mục chạy
 riêng, mặc định là \texttt{runs/experiments/<idea\_id>/}. Sau mỗi lần chạy, tác
-tử tính bản khác biệt (unified diff) giữa mã gốc và mã đã sửa để lưu vào kết
-quả. Nhờ vậy người duyệt ở cổng kiểm soát thứ hai và Review Agent đều thấy
-chính xác những gì đã thay đổi.
+tử tính bản khác biệt (unified diff) giữa mã gốc và mã đã sửa để lưu vào
+\texttt{diff\_patch} của \texttt{ExperimentResult}. Review Agent hiện không
+nhận trường này trong dữ liệu đầu vào, và cổng kiểm soát thứ hai chưa nằm
+trong vòng lặp đang chạy. Diff được giữ lại trong \texttt{IterationRecord}
+để người đọc kiểm lại sau khi chạy xong.
 
 \paragraph{Thực thi trong Sandbox Runner}
 
@@ -247,7 +250,8 @@ Sandbox Runner dùng tiến trình riêng và giới hạn thời gian, nhưng c
 một môi trường cách ly hoàn chỉnh. Chương trình do LLM sinh ra vẫn dùng chung
 trình thông dịch Python, thư viện và quyền truy cập tệp, mạng của máy chạy.
 Với phạm vi đồ án chuyên ngành, nhóm chấp nhận rủi ro này vì mã chỉ chạy trên
-máy cá nhân và có người duyệt ở cổng kiểm soát. Việc chuyển sang container
+máy cá nhân. Cổng kiểm soát thứ nhất có trong vòng lặp khi bật chế độ tương tác;
+hai lần chạy ở Mục~\ref{sec:e2e-results} không bật chế độ này. Việc chuyển sang container
 (chẳng hạn Docker) có giới hạn tài nguyên và tắt mạng được để lại cho giai đoạn
 sau. Ngoài ra, giới hạn sửa lỗi hiện đếm theo số lần chạy chứ chưa theo số
 token, nên chưa phản ánh trực tiếp chi phí gọi LLM.
