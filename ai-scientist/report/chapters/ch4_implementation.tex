@@ -129,24 +129,39 @@ và lỗi xác thực được chuyển cho bên gọi, không được thay b�
 
 \paragraph{Idea Generator: sinh giả thuyết có thể kiểm chứng}
 
-Idea Generator trong \path{src/agents/idea_generator.py} nhận kế hoạch và
-trả về danh sách ý tưởng, mặc định gồm ba phần tử. Mỗi ý tưởng có tiêu đề,
-giả thuyết, lý giải, dự đoán quan sát được và kế hoạch sửa mã. Lời nhắc yêu
-cầu nêu can thiệp cụ thể, cơ chế kỳ vọng và chiều thay đổi của số đo so với
-mốc gốc; mức cải thiện đề xuất được xem là dự đoán cần kiểm chứng.
+Idea Generator trong \path{src/agents/idea_generator.py} nhận kế hoạch nghiên
+cứu kèm ngữ cảnh mốc gốc (\texttt{baseline\_context}) và trả về danh sách ý
+tưởng, mặc định gồm ba phần tử. Trước khi gọi LLM, tác tử tổng hợp
+\texttt{baseline\_metrics} ($B_0$, chẳng hạn \texttt{train\_loss},
+\texttt{test\_loss}/\texttt{val\_loss} và số đo chính), hướng tối ưu
+(\texttt{primary\_metric}, \texttt{primary\_goal}), cấu hình gốc đọc từ
+\texttt{baseline\_out/metrics.json} (như \texttt{epochs}, \texttt{lr},
+\texttt{batch\_size}) và tóm tắt kiến trúc/siêu tham số trích tự động từ
+\texttt{train.py} gốc thông qua \texttt{summarize\_train\_script()} (phân tích
+cây cú pháp AST để lấy mô hình \texttt{nn.Module}, bộ tối ưu và các biến huấn
+luyện cốt lõi). Nhờ có đồng thời $B_0$ và cấu hình huấn luyện gốc, lời nhắc
+yêu cầu LLM chẩn đoán trạng thái hiện tại của mô hình mốc gốc (ví dụ đang
+\emph{underfit} khi mới huấn luyện 1 epoch với \texttt{train\_loss} cao hơn
+\texttt{test\_loss}, hay đang \emph{overfit}) trước khi đề xuất can thiệp.
 
-Lời nhắc cũng yêu cầu giữ nguyên bài toán, tập đánh giá và giới hạn tài nguyên,
-ưu tiên thay đổi một yếu tố trong mỗi ý tưởng. Tác tử chỉ mô tả kế hoạch sửa
-mã. Việc hiện thực và chạy mã được giao cho Experiment Agent ở
-Mục~\ref{sec:impl-experiment}.
+Mỗi ý tưởng gồm tiêu đề, giả thuyết, lý giải, dự đoán quan sát được và kế hoạch
+sửa mã. Lời nhắc yêu cầu nêu can thiệp cụ thể, cơ chế kỳ vọng và chiều thay đổi
+của số đo so với mốc gốc; mức cải thiện đề xuất được xem là dự đoán cần kiểm
+chứng chứ không phải bằng chứng thực nghiệm. Lời nhắc cũng yêu cầu giữ nguyên
+bài toán, tập đánh giá và giới hạn tài nguyên, ưu tiên thay đổi một yếu tố
+trong mỗi ý tưởng. Tác tử chỉ mô tả kế hoạch sửa mã; việc hiện thực và chạy mã
+được giao cho Experiment Agent ở Mục~\ref{sec:impl-experiment}.
 
-Chương trình xác thực lại kế hoạch, kiểm tra số lượng ý tưởng yêu cầu và từ
-chối đầu ra sai số lượng hoặc có trường nội dung rỗng. Các giả thuyết được
-chuẩn hóa chữ hoa, chữ thường và khoảng trắng để loại trùng trong cùng một
-lần sinh. ID do chương trình gán bằng UUID, không dùng ID do LLM đề xuất.
-Phiên bản cơ sở gán \texttt{iteration = 1} và \texttt{parent\_idea\_id = null}
-cho mọi ý tưởng. Bộ điều phối hiện chưa ghi lại số vòng và ý tưởng cha cho các
-vòng sau, nên các bản ghi trong Mục~\ref{sec:e2e-results} vẫn mang hai giá trị này.
+Chương trình xác thực lại kế hoạch cùng các tham số ngữ cảnh mốc gốc tùy chọn
+(\texttt{baseline\_metrics}, \texttt{baseline\_config},
+\texttt{baseline\_summary}, \texttt{source\_path}) mà không làm thay đổi đối
+tượng kế hoạch gốc, kiểm tra đúng số lượng ý tưởng yêu cầu và từ chối đầu ra
+sai số lượng hoặc có trường nội dung rỗng. Các giả thuyết được chuẩn hóa chữ
+hoa, chữ thường và khoảng trắng để loại trùng trong cùng một lần sinh. ID do
+chương trình gán bằng UUID thay vì dùng ID do LLM đề xuất; giá trị mặc định
+\texttt{iteration = 1} và \texttt{parent\_idea\_id = null} do Idea Generator
+khởi tạo sẽ được \texttt{IterationManager} cập nhật theo chỉ số vòng lặp thực
+tế và ý tưởng cha ở các vòng $t \ge 2$.
 
 \paragraph{Novelty Checker: đối chiếu lịch sử và tài liệu}
 
@@ -352,21 +367,44 @@ token, nên chưa phản ánh trực tiếp chi phí gọi LLM.
 Review Agent được thiết kế để chuyển bằng chứng thực nghiệm $E_t$ thành
 nhận xét phản biện $R_t$, làm căn cứ lựa chọn bước nghiên cứu tiếp theo.
 Trong \texttt{src/agents/review\_agent.py}, tác tử nhận đầu vào chính là
-\texttt{ExperimentResult} cùng ngữ cảnh tùy chọn gồm \texttt{ResearchIdea} và
-\texttt{ResearchPlan}, sử dụng đầu ra có cấu trúc của \texttt{LLMClient} để
-sinh đối tượng \texttt{Review}.
+\texttt{ExperimentResult} (bao gồm cả bản khác biệt mã nguồn
+\texttt{diff\_patch}, giới hạn tối đa 8\,000 ký tự để tránh tràn ngữ cảnh)
+cùng ngữ cảnh tùy chọn gồm \texttt{ResearchIdea}, \texttt{ResearchPlan},
+mốc gốc \texttt{baseline\_metrics} ($B_0$) và độ cải thiện $\Delta$ tính sẵn.
+Nếu bên gọi không truyền trực tiếp $\Delta$, tác tử tự tính $\Delta$ từ số đo
+chính của $E_t$ và $B_0$ theo hướng tối ưu \texttt{primary\_goal}
+(\texttt{maximize} hoặc \texttt{minimize}), rồi gửi toàn bộ khối đối sánh
+\texttt{baseline\_comparison} cùng \texttt{diff\_patch} cho \texttt{LLMClient}
+để sinh đối tượng \texttt{Review} có cấu trúc.
 
 \paragraph{Dữ liệu phản biện và ràng buộc kiểm chứng}
 
 Lược đồ \texttt{Review} định nghĩa ID ý tưởng, điểm tổng thể ($[0, 10]$),
 nhận xét, khuyến nghị chấp thuận, điểm về độ vững chắc của phương pháp, điểm
-tính mới, trạng thái xác nhận giả thuyết và gợi ý bước tiếp theo. Các trường
-này hướng tới việc phân biệt chương trình chạy thành công với giả thuyết được
-bằng chứng ủng hộ: \texttt{success = true} chỉ cho biết thực thi và số đo hợp
-lệ, chưa đủ để xác nhận một giả thuyết khoa học. Ngược lại, khi thí nghiệm
-thất bại (\texttt{success = false}), hệ thống cưỡng chế hạ điểm $\le 4.0$,
-đặt \texttt{accepted = false} và \texttt{hypothesis\_confirmed = false} để
-tránh thiên lệch lạc quan từ LLM.
+tính mới, trạng thái xác nhận giả thuyết và gợi ý bước tiếp theo. Lời nhắc yêu
+cầu LLM đối chiếu \texttt{diff\_patch} với kế hoạch thay đổi của giả thuyết để
+phát hiện sai lệch cài đặt hoặc rò rỉ dữ liệu, đồng thời lấy $\Delta$ so với
+$B_0$ làm tiêu chí định lượng chính. Các trường này phân biệt rõ chương trình
+chạy thành công với giả thuyết được bằng chứng ủng hộ: \texttt{success = true}
+chỉ cho biết thực thi và số đo hợp lệ, chưa đủ để xác nhận một giả thuyết khoa
+học.
+
+Để ngăn thiên lệch lạc quan từ LLM (chẳng hạn chấm điểm cao cho thay đổi làm
+giảm hiệu năng), Review Agent cưỡng chế hai bất biến trực tiếp bằng mã nguồn
+sau khi nhận đầu ra từ LLM:
+\begin{itemize}
+  \item Khi thí nghiệm thất bại (\texttt{success = false}): bắt buộc
+    \texttt{accepted = false}, \texttt{hypothesis\_confirmed = false}, giới hạn
+    điểm tổng thể $\texttt{score} \le 4.0$ và bảo đảm trường
+    \texttt{suggested\_next\_steps} không rỗng.
+  \item Khi thí nghiệm chạy thành công nhưng không vượt mốc gốc ($\Delta \le 0$):
+    bắt buộc \texttt{hypothesis\_confirmed = false}, \texttt{accepted = false},
+    giới hạn điểm tổng thể $\texttt{score} \le 5.0$ và bổ sung gợi ý đổi hướng
+    nếu LLM bỏ trống bước tiếp theo.
+\end{itemize}
+Ngoài ra, \texttt{idea\_id} luôn được gắn chặt theo \texttt{result.idea\_id}
+và \texttt{score} được chặn trong đoạn $[0, 10]$ nhằm bảo toàn tính truy xuất
+nguồn gốc.
 
 \paragraph{Phân biệt phản biện và chẩn đoán nguyên nhân}
 
