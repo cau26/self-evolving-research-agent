@@ -14,7 +14,7 @@ from src.agents.novelty_checker import NoveltyChecker
 from src.agents.planner import Planner
 from src.agents.review_agent import ReviewAgent
 from src.core.budget import Budget
-from src.core.iteration_manager import IterationManager
+from src.core.iteration_manager import IterationManager, compute_metric_delta
 from src.core.schema import IterationRecord, LoopMode
 from src.core.selection_strategy import SelectionStrategy
 from src.core.store import Store
@@ -85,14 +85,26 @@ def _print_summary(records: list[IterationRecord]) -> None:
     for record in records:
         result = record.results[0] if record.results else None
         review = record.reviews[0] if record.reviews else None
+        budget_snap = record.budget_snapshot
+        budget_str = (
+            f" calls={budget_snap.llm_calls_used} exps={budget_snap.experiments_used}"
+            if budget_snap is not None
+            else ""
+        )
         if result is None:
-            print(f"  Iteration {record.index}: skipped / awaiting approval.")
+            print(f"  Iteration {record.index}: skipped / awaiting approval.{budget_str}")
             continue
         status = "OK" if result.success else "FAILED"
-        score_str = f"{review.score:.1f}/10 (accepted={review.accepted})" if review else "no review"
+        delta = compute_metric_delta(result, record.plan)
+        delta_str = f" delta={delta:+.4f}" if delta is not None else ""
+        score_str = (
+            f"{review.score:.1f}/10 (accepted={review.accepted})"
+            if review
+            else "no review"
+        )
         print(
             f"  Iteration {record.index}: idea={result.idea_id} status={status} "
-            f"metrics={result.metrics} review={score_str}"
+            f"metrics={result.metrics}{delta_str} review={score_str}{budget_str}"
         )
 
 
@@ -108,7 +120,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         else int(cfg.get("max_iterations", 3))
     )
     ideas_per_iteration = int(cfg.get("ideas_per_iteration", 3))
-    run_dir = Path(args.run_dir) if args.run_dir is not None else Path(cfg.get("run_dir", "runs"))
+    selection_mode = str(cfg.get("selection_strategy", "novelty_first"))
+    run_dir = (
+        Path(args.run_dir)
+        if args.run_dir is not None
+        else Path(cfg.get("run_dir", "runs"))
+    )
     template_dir = Path(cfg.get("template_dir", "benchmarks/f_mnist"))
     source_path = template_dir / "train.py"
 
@@ -121,7 +138,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         max_experiments=int(budget_cfg.get("max_experiments", 10)),
     )
     store = Store(run_dir=run_dir)
-    selection_strategy = SelectionStrategy()
+    selection_strategy = SelectionStrategy(mode=selection_mode)
     sandbox = SandboxRunner()
     timeout_seconds = int(sandbox_cfg.get("timeout_seconds", 120))
 
@@ -136,6 +153,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         selection_strategy=selection_strategy,
         store=store,
         budget=budget,
+        llm_client=llm_client,
         source_path=source_path,
         max_iterations=max_iterations,
         ideas_per_iteration=ideas_per_iteration,

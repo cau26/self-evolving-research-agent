@@ -26,6 +26,14 @@ class ResearchPlan(BaseModel):
         default_factory=dict,
         description="Mốc số liệu baseline B0 để đo độ lệch trôi dạt (semantic drift)",
     )
+    primary_metric: Optional[str] = Field(
+        default=None,
+        description="Tên số đo chính của bài toán chuẩn (ví dụ test_accuracy, kl_divergence)",
+    )
+    primary_goal: Optional[Literal["maximize", "minimize"]] = Field(
+        default=None,
+        description="Hướng tối ưu của số đo chính: maximize hoặc minimize",
+    )
     steps: list[str] = Field(
         default_factory=list, description="Các bước thực hiện dự kiến"
     )
@@ -194,9 +202,19 @@ class EvolutionOperator(BaseModel):
 
 
 class BudgetState(BaseModel):
-    """Resource budget constraints (Bt) - reserved interface for final integration."""
+    """Resource budget constraints (Bt) and observed usage counters."""
 
     remaining_iterations: int = Field(default=3, description="Số vòng lặp còn lại")
+    llm_calls_used: int = Field(default=0, description="Số lượt gọi LLM đã sử dụng")
+    experiments_used: int = Field(
+        default=0, description="Số lần chạy thí nghiệm đã sử dụng"
+    )
+    max_llm_calls: Optional[int] = Field(
+        default=None, description="Giới hạn lượt gọi LLM tối đa"
+    )
+    max_experiments: Optional[int] = Field(
+        default=None, description="Giới hạn số thí nghiệm tối đa"
+    )
     token_budget: Optional[int] = Field(
         default=None, description="Ngân sách token tối đa (nếu có)"
     )
