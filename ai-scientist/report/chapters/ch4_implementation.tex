@@ -38,7 +38,7 @@ Cấu trúc thư mục mã nguồn trong \texttt{ai-scientist/} được tổ ch
 \texttt{src/execution/} & Tương tác ngoài: \texttt{arxiv\_search.py} và \texttt{sandbox\_runner.py}. \\
 \texttt{src/main.py} & Điểm vào dòng lệnh (CLI) ghép nối toàn bộ quy trình End-to-End. \\
 \texttt{benchmarks/} & Hợp đồng đầu ra chung (\texttt{output\_contract.py}) và hai bài toán \texttt{f\_mnist/}, \texttt{toy\_diffusion/}. \\
-\texttt{tests/} & Bộ 61 kiểm thử đơn vị và tích hợp ngoại tuyến kèm dữ liệu giả lập. \\
+\texttt{tests/} & Bộ 73 kiểm thử đơn vị và tích hợp ngoại tuyến kèm dữ liệu giả lập. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -62,10 +62,10 @@ Lớp \texttt{LLMClient} trong \texttt{src/llm/client.py} cung cấp hai phươn
 \subsubsection{Core Orchestrator and CLI}
 Bộ điều phối vòng lặp được hiện thực qua bốn thành phần trong \texttt{src/core/} và điểm vào \texttt{src/main.py}:
 \begin{itemize}[itemsep=1pt,topsep=2pt]
-    \item \textbf{\texttt{Budget} (\texttt{budget.py}):} Theo dõi ngưỡng gọi LLM (\texttt{llm\_calls\_used}) và số lần thí nghiệm (\texttt{experiments\_used}); ở bản hiện tại bộ điều phối cộng bộ đếm ở mức bước tác tử nên chưa đồng bộ trực tiếp với \texttt{LLMClient.call\_count}.
+    \item \textbf{\texttt{Budget} (\texttt{budget.py}):} Theo dõi ngưỡng gọi LLM (\texttt{llm\_calls\_used}) và số lần thí nghiệm (\texttt{experiments\_used}), hỗ trợ đồng bộ trực tiếp với \texttt{LLMClient.call\_count} qua \texttt{sync\_llm\_calls()} và ghi đầy đủ các bộ đếm vào \texttt{BudgetState}.
     \item \textbf{\texttt{Store} (\texttt{store.py}):} Lưu bền vững từng vòng lặp thành tệp \texttt{iteration\_XXX.json} (cùng hỗ trợ lưu \texttt{TreeNode}) trong thư mục \texttt{runs/} và đọc lại lịch sử theo đúng thứ tự chỉ số vòng lặp.
-    \item \textbf{\texttt{SelectionStrategy} (\texttt{selection\_strategy.py}):} Lọc bỏ các ý tưởng đã có trong lịch sử phản biện, ưu tiên chọn ý tưởng đầu tiên đạt \texttt{is\_novel = true} và có cơ chế dự phòng chọn ý tưởng hợp lệ đầu tiên chưa chạy nếu chưa có ý tưởng nào đạt ngưỡng tính mới.
-    \item \textbf{\texttt{IterationManager} (\texttt{iteration\_manager.py}):} Điều phối toàn bộ chu trình khép kín như Thuật toán~\ref{alg:orchestrator}, tách biệt thư mục làm việc cho từng ý tưởng (\texttt{iter\_XXX\_idea\_id}), hỗ trợ chế độ tự động (\texttt{auto\_approve = true}) và cổng kiểm soát Co-pilot Gate~1 (\texttt{--interactive}; Gate~2 và Gate~3 mới ở mức giao diện thiết kế). Ở chế độ \texttt{proposed}, bộ điều phối cập nhật \texttt{CumulativeMemory} ($M_t$) và gắn tóm tắt vào ràng buộc của vòng sau mà không làm biến đổi mục tiêu gốc $G$.
+    \item \textbf{\texttt{SelectionStrategy} (\texttt{selection\_strategy.py}):} Đọc chế độ lựa chọn (\texttt{novelty\_first} hoặc \texttt{highest\_score}) từ cấu hình YAML, lọc bỏ các ý tưởng đã có trong lịch sử phản biện, ưu tiên ý tưởng đạt \texttt{is\_novel = true} và dự phòng chọn ứng viên hợp lệ chưa chạy nếu chưa có ý tưởng nào đạt ngưỡng tính mới.
+    \item \textbf{\texttt{IterationManager} (\texttt{iteration\_manager.py}):} Điều phối toàn bộ chu trình khép kín như Thuật toán~\ref{alg:orchestrator}: tự động nạp mốc gốc $B_0$ (\texttt{baseline\_metrics}, \texttt{primary\_metric}, \texttt{primary\_goal}) từ \texttt{baseline\_out/metrics.json}; gán đúng \texttt{iteration} và \texttt{parent\_idea\_id} cho các vòng $t \ge 2$; tách biệt thư mục làm việc (\texttt{iter\_XXX\_idea\_id}); và hỗ trợ cả ba điểm kiểm soát Co-pilot (Gate~1, Gate~2, Gate~3) khi bật \texttt{--interactive}. Ở chế độ \texttt{baseline}, vòng sau nhận tóm tắt Markov bậc~1 $(I_{t-1}^*, E_{t-1}, R_{t-1}, \Delta_{t-1})$; ở chế độ \texttt{proposed}, \texttt{\_update\_memory()} chỉ ghi vào \texttt{verified\_insights} khi $\Delta > 0$ và đẩy các hướng $\Delta \le 0$ vào \texttt{failed\_hypotheses}/\texttt{dead\_ends}.
 \end{itemize}
 
 \begin{algorithm}[htbp]
@@ -656,11 +656,11 @@ liệu định sẵn. Bảng~\ref{tab:unit-tests-reasoning} tóm tắt phạm vi
 \textbf{Thành phần} & \textbf{Số test} & \textbf{Nội dung chính} \\
 \midrule
 Planner & 9 & Đầu vào, kế hoạch, benchmark, lỗi provider, CLI và LLM client chung \\
-Idea Generator & 10 & Số lượng, nội dung, ID, trùng giả thuyết và tích hợp Planner \\
+Idea Generator & 13 & Số lượng, nội dung, ID, ngữ cảnh mốc gốc $B_0$/\texttt{train.py}, trùng giả thuyết và tích hợp Planner \\
 Novelty Checker & 13 & Lịch sử, truy vấn, bằng chứng, nguồn URL, lỗi và tích hợp ba tác tử \\
 ArxivSearch & 5 & Giới hạn số tóm tắt, thời hạn, lỗi worker và lớp bọc truy xuất \\
 \midrule
-\textbf{Tổng} & \textbf{37} & \\
+\textbf{Tổng} & \textbf{40} & \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -675,9 +675,9 @@ Hai luồng tích hợp được kiểm tra là Planner tới Idea Generator và
 tới Idea Generator rồi Novelty Checker. Trong kịch bản sinh một ý tưởng,
 không trùng lịch sử và có tài liệu, LLM client chung ghi nhận bốn lần gọi:
 lập kế hoạch, sinh ý tưởng, sinh truy vấn và đánh giá tính mới. Toàn bộ
-37~kiểm thử này đều đạt cùng với 10~kiểm thử thực thi (Mục~\ref{sec:test-experiment})
-và 14~kiểm thử điều phối -- phản biện, nâng tổng số kiểm thử tự động đạt
-chuẩn của repository lên 61/61 kiểm thử.
+40~kiểm thử của nhóm tác tử suy luận (gồm 9~Planner, 13~Idea Generator, 13~Novelty Checker và 5~ArxivSearch) đều đạt cùng với 10~kiểm thử thực thi (Mục~\ref{sec:test-experiment})
+và 23~kiểm thử điều phối -- phản biện, nâng tổng số kiểm thử tự động đạt
+chuẩn của repository lên 73/73 kiểm thử.
 
 \subsubsection{Experiment Agent and Sandbox Runner}
 \label{sec:test-experiment}
@@ -740,11 +740,11 @@ Cả mười kiểm thử đều đạt khi chạy từ thư mục \texttt{ai-sc
 \label{sec:test-orchestrator}
 % Phụ trách: Cầu
 
-Để xác minh toàn bộ luồng điều phối và lớp phản biện độc lập với API bên ngoài, nhóm bổ sung 14~kiểm thử đơn vị và tích hợp ngoại tuyến trong \texttt{tests/test\_core\_orchestrator.py} (11~kiểm thử) và \texttt{tests/test\_review\_agent.py} (3~kiểm thử):
+Để xác minh toàn bộ luồng điều phối và lớp phản biện độc lập với API bên ngoài, nhóm hiện thực 23~kiểm thử đơn vị và tích hợp ngoại tuyến trong \texttt{tests/test\_core\_orchestrator.py} (16~kiểm thử) và \texttt{tests/test\_review\_agent.py} (7~kiểm thử):
 \begin{itemize}[itemsep=1pt,topsep=2pt]
-    \item \textbf{Budget, Store và SelectionStrategy (6~kiểm thử):} Kiểm tra cưỡng chế cả hai giới hạn gọi LLM và thí nghiệm, lưu/đọc lịch sử \texttt{IterationRecord} và \texttt{TreeNode} đúng thứ tự, ưu tiên ý tưởng \texttt{is\_novel = true} và bỏ qua ý tưởng đã review.
-    \item \textbf{IterationManager và CLI (5~kiểm thử):} Kiểm tra vòng lặp End-to-End chế độ \texttt{baseline}, cập nhật \texttt{CumulativeMemory} ở chế độ \texttt{proposed}, bỏ qua thí nghiệm khi Co-pilot Gate~1 từ chối, dừng đúng lúc khi hết ngân sách và phân tích tham số dòng lệnh \texttt{src/main.py}.
-    \item \textbf{ReviewAgent (3~kiểm thử):} Kiểm tra gắn đúng \texttt{idea\_id}, truyền ngữ cảnh \texttt{ResearchIdea}/\texttt{ResearchPlan}, và cưỡng chế điểm $\le 4.0$, \texttt{accepted = false} khi \texttt{success = false}.
+    \item \textbf{Budget, Store và SelectionStrategy (8~kiểm thử):} Kiểm tra cưỡng chế giới hạn gọi LLM và thí nghiệm, đồng bộ \texttt{sync\_llm\_calls()} vào \texttt{BudgetState}, lưu/đọc \texttt{IterationRecord} và \texttt{TreeNode}, chế độ lựa chọn \texttt{novelty\_first}/\texttt{highest\_score}.
+    \item \textbf{IterationManager và CLI (8~kiểm thử):} Kiểm tra tự nạp mốc gốc $B_0$ và tính $\Delta$, phản hồi Markov bậc~1 ở chế độ \texttt{baseline}, gán \texttt{iteration}/\texttt{parent\_idea\_id}, cưỡng chế $\Delta > 0$ cho \texttt{CumulativeMemory} ở chế độ \texttt{proposed}, đồng bộ \texttt{Budget} với \texttt{call\_count}, cả ba cổng Co-pilot (Gate~1, Gate~2, Gate~3) và tham số dòng lệnh \texttt{src/main.py}.
+    \item \textbf{ReviewAgent (7~kiểm thử):} Kiểm tra gắn \texttt{idea\_id}, truyền \texttt{diff\_patch} và $B_0$/$\Delta$, cưỡng chế điểm $\le 4.0$ khi \texttt{success = false}, và cưỡng chế \texttt{accepted = false}, \texttt{hypothesis\_confirmed = false}, điểm $\le 5.0$ khi $\Delta \le 0$.
 \end{itemize}
 
 Bảng~\ref{tab:test-summary-all} tổng hợp kết quả chạy toàn bộ bộ kiểm thử tự động của repository bằng lệnh \texttt{python -m unittest discover -s tests -v}.
@@ -762,15 +762,15 @@ Bảng~\ref{tab:test-summary-all} tổng hợp kết quả chạy toàn bộ b�
 \textbf{Tệp kiểm thử} & \textbf{Phạm vi mô-đun} & \textbf{Đạt / Tổng} & \textbf{Tỉ lệ} \\
 \midrule
 \texttt{\footnotesize test\_planner.py} & \texttt{Planner} & 9 / 9 & 100\% \\
-\texttt{\footnotesize test\_idea\_generator.py} & \texttt{IdeaGenerator} & 10 / 10 & 100\% \\
+\texttt{\footnotesize test\_idea\_generator.py} & \texttt{IdeaGenerator} & 13 / 13 & 100\% \\
 \texttt{\footnotesize test\_novelty\_checker.py} & \texttt{NoveltyChecker}, \texttt{ArxivSearch} & 18 / 18 & 100\% \\
 \texttt{\footnotesize test\_experiment\_sandbox.py} & \texttt{ExperimentAgent}, \texttt{SandboxRunner} & 10 / 10 & 100\% \\
-\texttt{\footnotesize test\_core\_orchestrator.py} & \texttt{Budget}, \texttt{Store}, \texttt{Selection}, \texttt{Manager}, CLI & 11 / 11 & 100\% \\
-\texttt{\footnotesize test\_review\_agent.py} & \texttt{ReviewAgent} & 3 / 3 & 100\% \\
+\texttt{\footnotesize test\_core\_orchestrator.py} & \texttt{Budget}, \texttt{Store}, \texttt{Selection}, \texttt{Manager}, CLI & 16 / 16 & 100\% \\
+\texttt{\footnotesize test\_review\_agent.py} & \texttt{ReviewAgent} & 7 / 7 & 100\% \\
 \midrule
-\textbf{Tổng cộng} & \textbf{Toàn bộ 6 bộ kiểm thử} & \textbf{61 / 61} & \textbf{100\%} \\
+\textbf{Tổng cộng} & \textbf{Toàn bộ 6 bộ kiểm thử} & \textbf{73 / 73} & \textbf{100\%} \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Toàn bộ 61/61~kiểm thử đều đạt (tổng thời gian chạy khoảng 3.5~giây), xác nhận tính đúng đắn về mặt logic, hợp đồng dữ liệu và khả năng chịu lỗi của toàn bộ hệ thống trước khi chạy thực nghiệm với API thật.
+Toàn bộ 73/73~kiểm thử đều đạt (tổng thời gian chạy khoảng 4.9~giây), xác nhận tính đúng đắn về mặt logic, hợp đồng dữ liệu và khả năng chịu lỗi của toàn bộ hệ thống trước khi chạy thực nghiệm với API thật.
