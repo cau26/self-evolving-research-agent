@@ -28,9 +28,16 @@ chuỗi mặc định đó: biến \texttt{LLM\_MODEL} được đặt thành
 
 Lời nhắc của mỗi tác tử nằm trong module tương ứng để có thể đối chiếu với
 phiên bản mã nguồn. Planner yêu cầu không bịa số đo mốc gốc; Idea Generator
-yêu cầu phân biệt dự đoán với kết quả; Novelty Checker chỉ sử dụng tài liệu
-được cung cấp; Experiment Agent yêu cầu chương trình tự ghi số đo; Review Agent
-cưỡng chế hạ điểm khi thí nghiệm thất bại.
+nhận thêm ngữ cảnh mốc gốc ($B_0$ gồm \texttt{train\_loss},
+\texttt{test\_loss}/\texttt{val\_loss}, số đo chính, cấu hình từ
+\texttt{baseline\_out/metrics.json} và tóm tắt \texttt{train.py} gốc) để chẩn
+đoán trạng thái underfit/overfit và phân biệt rõ dự đoán với kết quả thực đo;
+Novelty Checker chỉ sử dụng tài liệu được cung cấp; Experiment Agent yêu cầu
+chương trình tự ghi số đo; Review Agent nhận \texttt{diff\_patch} cùng khối đối
+sánh mốc gốc ($B_0$, $\Delta$) và cưỡng chế bằng mã nguồn: đặt
+\texttt{accepted = false}, \texttt{hypothesis\_confirmed = false} cùng giới hạn
+$\texttt{score} \le 4.0$ khi thí nghiệm thất bại (\texttt{success = false}) và
+$\texttt{score} \le 5.0$ khi thí nghiệm không vượt mốc gốc ($\Delta \le 0$).
 Bảng~\ref{tab:agent-settings} liệt kê các tham số đang được đặt trong mã.
 
 \begin{table}[htbp]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 
 from src.agents.review_agent import ReviewAgent
@@ -113,6 +114,179 @@ class ReviewAgentTests(unittest.TestCase):
         self.assertFalse(review.hypothesis_confirmed)
         self.assertLessEqual(review.score, 4.0)
         self.assertTrue(review.suggested_next_steps.strip())
+
+    def test_includes_diff_patch_baseline_and_computed_delta_in_prompt(self) -> None:
+        mock_llm = _MockStructuredLLM(
+            Review(
+                idea_id="idea_002",
+                score=8.2,
+                feedback="Increased epochs improved test_accuracy over baseline.",
+                accepted=True,
+                score_soundness=4.5,
+                score_novelty=3.5,
+                hypothesis_confirmed=True,
+                suggested_next_steps="Try CosineAnnealingLR next.",
+            )
+        )
+        agent = ReviewAgent(llm=mock_llm)
+        diff = "--- a/train.py\n+++ b/train.py\n-    epochs = 1\n+    epochs = 3\n"
+        result = ExperimentResult(
+            idea_id="idea_002",
+            success=True,
+            metrics={"train_loss": 0.62, "test_loss": 0.58, "test_accuracy": 0.78},
+            diff_patch=diff,
+            logs="done",
+            execution_time_seconds=2.5,
+        )
+        plan = ResearchPlan(
+            objective="Improve Fashion-MNIST test accuracy",
+            benchmark_name="fashion_mnist",
+            baseline_metrics={
+                "train_loss": 1.6683,
+                "test_loss": 0.9683,
+                "test_accuracy": 0.688,
+            },
+            primary_metric="test_accuracy",
+            primary_goal="maximize",
+        )
+
+        review = agent.run(result, plan=plan)
+
+        self.assertTrue(review.accepted)
+        self.assertTrue(review.hypothesis_confirmed)
+        self.assertAlmostEqual(review.score, 8.2)
+        sent_payload = json.loads(str(mock_llm.calls[0]["prompt"]).split("\n\n", 1)[1])
+        self.assertEqual(sent_payload["experiment_result"]["diff_patch"], diff)
+        comparison = sent_payload["baseline_comparison"]
+        self.assertEqual(comparison["primary_metric"], "test_accuracy")
+        self.assertEqual(comparison["primary_goal"], "maximize")
+        self.assertAlmostEqual(comparison["delta"], 0.78 - 0.688, places=6)
+        self.assertTrue(comparison["improved_over_baseline"])
+
+    def test_negative_delta_enforces_rejection_and_caps_score_at_five(self) -> None:
+        # Even if the LLM optimistically scores 7.5/10 and accepts a degraded run,
+        # ReviewAgent must force hypothesis_confirmed=False, accepted=False, score <= 5.0.
+        mock_llm = _MockStructuredLLM(
+            Review(
+                idea_id="idea_regress",
+                score=7.5,
+                feedback="Clean implementation of dropout.",
+                accepted=True,
+                score_soundness=4.0,
+                score_novelty=4.0,
+                hypothesis_confirmed=True,
+                suggested_next_steps="",
+            )
+        )
+        agent = ReviewAgent(llm=mock_llm)
+        result = ExperimentResult(
+            idea_id="idea_regress",
+            success=True,
+            metrics={"test_accuracy": 0.640},
+            diff_patch="--- a/train.py\n+++ b/train.py\n+nn.Dropout(0.5)\n",
+        )
+        plan = ResearchPlan(
+            objective="Improve Fashion-MNIST",
+            benchmark_name="fashion_mnist",
+            baseline_metrics={"test_accuracy": 0.688},
+            primary_metric="test_accuracy",
+            primary_goal="maximize",
+        )
+
+        review = agent.run(result, plan=plan)
+
+        self.assertFalse(review.hypothesis_confirmed)
+        self.assertFalse(review.accepted)
+        self.assertLessEqual(review.score, 5.0)
+        self.assertAlmostEqual(review.score, 5.0)
+        self.assertTrue(review.suggested_next_steps.strip())
+
+    def test_zero_delta_and_minimize_goal_enforce_invariants(self) -> None:
+        optimistic = Review(
+            idea_id="idea_min",
+            score=8.0,
+            feedback="Model ran smoothly.",
+            accepted=True,
+            score_soundness=4.0,
+            score_novelty=3.5,
+            hypothesis_confirmed=True,
+            suggested_next_steps="Continue tuning.",
+        )
+        plan_min = ResearchPlan(
+            objective="Reduce KL divergence on Toy Diffusion 2D",
+            benchmark_name="toy_diffusion",
+            baseline_metrics={"kl_divergence": 1.3866, "val_loss": 0.4159},
+            primary_metric="kl_divergence",
+            primary_goal="minimize",
+        )
+
+        # Case 1: worse KL (higher value => delta < 0) must be rejected & capped <= 5.0
+        worse = ExperimentResult(
+            idea_id="idea_kl_worse",
+            success=True,
+            metrics={"kl_divergence": 1.5200, "val_loss": 0.43},
+        )
+        review_worse = ReviewAgent(llm=_MockStructuredLLM(optimistic)).run(worse, plan=plan_min)
+        self.assertFalse(review_worse.accepted)
+        self.assertFalse(review_worse.hypothesis_confirmed)
+        self.assertLessEqual(review_worse.score, 5.0)
+
+        # Case 2: exact tie (delta == 0.0) must also be rejected & capped <= 5.0
+        tied = ExperimentResult(
+            idea_id="idea_kl_tie",
+            success=True,
+            metrics={"kl_divergence": 1.3866, "val_loss": 0.4159},
+        )
+        review_tied = ReviewAgent(llm=_MockStructuredLLM(optimistic)).run(tied, plan=plan_min)
+        self.assertFalse(review_tied.accepted)
+        self.assertFalse(review_tied.hypothesis_confirmed)
+        self.assertLessEqual(review_tied.score, 5.0)
+
+        # Case 3: better KL (lower value => delta > 0) keeps positive review
+        better = ExperimentResult(
+            idea_id="idea_kl_better",
+            success=True,
+            metrics={"kl_divergence": 1.1000, "val_loss": 0.35},
+        )
+        review_better = ReviewAgent(llm=_MockStructuredLLM(optimistic)).run(better, plan=plan_min)
+        self.assertTrue(review_better.accepted)
+        self.assertTrue(review_better.hypothesis_confirmed)
+        self.assertAlmostEqual(review_better.score, 8.0)
+
+    def test_explicit_delta_and_baseline_metrics_override_and_validation(self) -> None:
+        mock_llm = _MockStructuredLLM(
+            Review(
+                idea_id="idea_explicit",
+                score=7.8,
+                feedback="Looks reasonable.",
+                accepted=True,
+                hypothesis_confirmed=True,
+                suggested_next_steps="Try another schedule.",
+            )
+        )
+        agent = ReviewAgent(llm=mock_llm)
+        result = ExperimentResult(
+            idea_id="idea_explicit",
+            success=True,
+            metrics={"test_accuracy": 0.68},
+        )
+
+        review = agent.run(
+            result,
+            baseline_metrics={"test_accuracy": 0.688},
+            delta=-0.008,
+        )
+
+        self.assertFalse(review.accepted)
+        self.assertFalse(review.hypothesis_confirmed)
+        self.assertAlmostEqual(review.score, 5.0)
+        sent_payload = json.loads(str(mock_llm.calls[0]["prompt"]).split("\n\n", 1)[1])
+        self.assertAlmostEqual(sent_payload["baseline_comparison"]["delta"], -0.008, places=6)
+
+        with self.assertRaises(TypeError):
+            agent.run(result, delta=True)  # type: ignore[arg-type]
+        with self.assertRaises(TypeError):
+            agent.run(result, baseline_metrics="invalid")  # type: ignore[arg-type]
 
     def test_rejects_non_experiment_result(self) -> None:
         mock_llm = _MockStructuredLLM(Review(idea_id="x"))
