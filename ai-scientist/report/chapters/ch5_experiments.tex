@@ -263,10 +263,12 @@ hợp lệ. Cờ \texttt{success} là cờ của tệp số đo, không phải k
 $\Delta = -0.016$. Diff của ba vòng có đúng can thiệp đã đề xuất:
 \texttt{RandomHorizontalFlip}, \texttt{RandomRotation(10)}, và một lớp dropout.
 Log sandbox ghi lần thành công ở lượt thứ 2, thứ 2 và thứ 3 trong tối đa bốn
-lượt sinh mã, nên lượt sinh mã đầu của mỗi vòng đã thất bại. \texttt{ExperimentAgent}
-ghi đè \texttt{logs} ở mỗi lượt và chỉ trả lượt cuối, nên văn bản lỗi của lượt
-đầu không còn trong \texttt{iteration\_00N.json}. Báo cáo không kết luận lỗi đó
-là cú pháp, thiếu thư viện hay sai hợp đồng số đo.
+lượt sinh mã, nên lượt sinh mã đầu của mỗi vòng đã thất bại. Bản mã dùng cho
+lần chạy này ghi đè \texttt{logs} ở mỗi lượt và chỉ trả lượt cuối, nên văn bản
+lỗi của lượt đầu không còn trong \texttt{iteration\_00N.json}. Báo cáo không
+kết luận lỗi đó là cú pháp, thiếu thư viện hay sai hợp đồng số đo. Mã hiện tại
+giữ tóm tắt lỗi của từng lượt thất bại trên kết quả cuối; nội dung lỗi lượt
+đầu của lần chạy này vẫn chưa được phục hồi.
 
 Chiều âm của $\Delta$ khớp với mốc gốc underfit ở Mục~\ref{sec:baseline-results}.
 Idea Generator không đọc \texttt{train.py} và không nhận mất mát mốc gốc. Yêu
@@ -315,11 +317,14 @@ JSON.
 Wall-clock time của cả tiến trình là 176 giây, mã thoát 0.
 \texttt{execution\_time\_seconds} của ba sandbox là 31.26, 28.48 và 31.24 giây,
 đều dưới trần 120 giây. Phần lớn khoảng này là tải lại Fashion-MNIST.
-\texttt{DATA\_DIR} trong \texttt{train.py} là thư mục \texttt{data/} cạnh chính
-tệp đang chạy. Mã được chép vào \texttt{runs/e2e\_fmnist\_baseline/iter\_*/}
-nên mỗi vòng tải lại bộ dữ liệu, thay vì dùng cache cạnh mã mốc gốc. Mốc gốc
-viết tay, khi dữ liệu đã có sẵn, ghi \texttt{elapsed\_seconds} bằng 0.819. Đồng hồ sandbox
-vì vậy không đo thời gian huấn luyện thuần.
+Ở lần chạy này, \texttt{DATA\_DIR} trong bản \texttt{train.py} được chép vào
+\texttt{runs/e2e\_fmnist\_baseline/iter\_*/} là thư mục \texttt{data/} cạnh
+chính tệp đó, nên mỗi vòng tải lại bộ dữ liệu. Mã hiện tại đưa bản sao về
+cache chung \texttt{benchmarks/f\_mnist/data} qua \texttt{FMNIST\_DATA\_DIR}.
+Thời gian sandbox của một vòng lặp sau khi không còn tải dữ liệu chưa được đo
+lại. Mốc gốc viết tay, khi dữ liệu đã có sẵn, ghi \texttt{elapsed\_seconds}
+bằng 0.819. Đồng hồ sandbox của lần chạy này vì vậy không đo thời gian huấn
+luyện thuần.
 
 \subsubsection{Toy Diffusion 2D}
 
@@ -375,8 +380,9 @@ vòng có $\Delta = +0.073$ với vòng có $\Delta = -0.011$.
 Đếm lại các lời gọi hoàn tất cũng cho 19 lần: một lần lập kế hoạch, ba lần sinh
 ý tưởng, sáu lần kiểm tra tính mới, sáu lần sinh mã (mỗi vòng thành công ở lượt
 2/4), và ba lần phản biện. \texttt{budget\_snapshot} vẫn chỉ có
-\texttt{remaining\_iterations} và \texttt{estimated\_cost\_usd} bằng 0. Văn bản
-lỗi của lượt sinh mã đầu không được lưu, giống Fashion-MNIST.
+\texttt{remaining\_iterations} và \texttt{estimated\_cost\_usd} bằng 0. Ở lần
+chạy này, văn bản lỗi của lượt sinh mã đầu không được lưu, giống
+Fashion-MNIST. Mã hiện tại giữ tóm tắt đó trên \texttt{logs} của kết quả cuối.
 
 Wall-clock time của tiến trình là 319 giây, mã thoát 0. Đồng hồ sandbox là
 5.45, 13.00 và 12.47 giây. Bài toán này không tải bộ dữ liệu, nên các mốc thời

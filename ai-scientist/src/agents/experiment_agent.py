@@ -2,6 +2,7 @@
 
 The first draft comes from the LangChain client. If the script fails, the
 stderr/stdout log is sent back to the model. Repairs stop after 3 attempts.
+Logs from failed attempts stay on the final ExperimentResult.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from src.core.schema import ExperimentResult, ResearchIdea
 from src.execution.sandbox_runner import DEFAULT_TIMEOUT_SECONDS, SandboxRunner
 
 MAX_REPAIRS = 3
+_ATTEMPT_NOTE_LIMIT = 2000
 _FENCE = re.compile(r"```(?:python)?\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
 
 _SYSTEM_PROMPT = """Bạn là Experiment Agent. Hãy sửa đúng một file Python để kiểm chứng giả thuyết.
@@ -23,6 +25,8 @@ Quy tắc:
 - Giữ script chạy được bằng `python <file>` trên CPU và kết thúc dưới 120 giây.
 - Không bịa số đo. Script phải tự chạy và ghi metrics.json.
 - metrics.json phải có object "metrics" chứa các số float và "success": true khi chạy xong.
+- Giữ primary_metric, primary_goal và primary_value nếu file gốc đã ghi các trường này.
+- Giữ cách chọn thư mục dữ liệu qua FMNIST_DATA_DIR hoặc resolve_data_dir. Không trỏ DATA_DIR vào thư mục của file đang chạy.
 - Không xóa bước ghi metrics.json và ảnh biểu đồ nếu file gốc đã có.
 """
 
@@ -81,6 +85,7 @@ class ExperimentAgent:
         )
         total_attempts = 1 + MAX_REPAIRS
         last_result: Optional[ExperimentResult] = None
+        failed_notes: list[str] = []
 
         for attempt in range(1, total_attempts + 1):
             script_path.write_text(code, encoding="utf-8")
@@ -90,11 +95,24 @@ class ExperimentAgent:
                 work_dir,
                 self.timeout_seconds,
             )
+            sandbox_logs = result.logs
             result.diff_patch = _unified_diff(original, code, source_path.name)
-            result.logs = f"attempt={attempt}/{total_attempts}\n{result.logs}"
+            current_logs = f"attempt={attempt}/{total_attempts}\n{sandbox_logs}"
+            if failed_notes:
+                result.logs = "\n".join(failed_notes) + "\n" + current_logs
+            else:
+                result.logs = current_logs
             last_result = result
             if result.success or attempt == total_attempts:
                 return result
+            failed_notes.append(
+                _failure_note(
+                    attempt,
+                    total_attempts,
+                    result.error_traceback,
+                    sandbox_logs,
+                )
+            )
             code = self._complete(
                 self._repair_prompt(idea, source_path.name, code, result)
             )
@@ -142,6 +160,19 @@ class ExperimentAgent:
             "Hãy trả lại toàn bộ file đã sửa.\n\n"
             f"```python\n{previous_code.rstrip()}\n```"
         )
+
+
+def _failure_note(
+    attempt: int,
+    total: int,
+    error: Optional[str],
+    sandbox_logs: str,
+) -> str:
+    """Keep a short record of one failed draft so later attempts do not erase it."""
+    detail = (error or sandbox_logs or "unknown failure").strip()
+    if len(detail) > _ATTEMPT_NOTE_LIMIT:
+        detail = "[truncated]\n" + detail[-_ATTEMPT_NOTE_LIMIT:]
+    return f"--- attempt {attempt}/{total} failed ---\n{detail}"
 
 
 def _extract_python(text: str) -> str:

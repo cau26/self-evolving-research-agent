@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from src.core.schema import ExperimentResult
 
@@ -20,6 +20,8 @@ DEFAULT_TIMEOUT_SECONDS = 120
 _LOG_LIMIT = 8000
 _ERROR_LIMIT = 4000
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_FMNIST_DATA_DIR = _PROJECT_ROOT / "benchmarks" / "f_mnist" / "data"
+_PrimaryGoal = Literal["minimize", "maximize"]
 
 
 class SandboxRunner:
@@ -52,6 +54,10 @@ class SandboxRunner:
         env = os.environ.copy()
         env["PYTHONIOENCODING"] = "utf-8"
         env["PYTHONUTF8"] = "1"
+        # Copied scripts must reuse the shared Fashion-MNIST cache. A data
+        # folder next to the copy would download the dataset on every iteration.
+        if not env.get("FMNIST_DATA_DIR", "").strip():
+            env["FMNIST_DATA_DIR"] = str(_FMNIST_DATA_DIR)
         previous = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = (
             str(_PROJECT_ROOT)
@@ -130,6 +136,13 @@ class SandboxRunner:
                 error=f"metrics.json is not valid JSON: {exc}",
             )
 
+        primary_metric, primary_goal, primary_value = _primary_objective(payload)
+        objective = {
+            "primary_metric": primary_metric,
+            "primary_goal": primary_goal,
+            "primary_value": primary_value,
+        }
+
         if isinstance(payload, dict) and payload.get("success") is False:
             return self._result(
                 idea_id,
@@ -138,6 +151,7 @@ class SandboxRunner:
                 elapsed=elapsed,
                 error="metrics.json reported success=false",
                 artifacts=_artifacts(metrics_path),
+                **objective,
             )
 
         metrics = _numeric_metrics(payload)
@@ -149,6 +163,7 @@ class SandboxRunner:
                 elapsed=elapsed,
                 error="metrics.json contained no numeric metrics",
                 artifacts=_artifacts(metrics_path),
+                **objective,
             )
 
         return self._result(
@@ -159,6 +174,7 @@ class SandboxRunner:
             error=None,
             metrics=metrics,
             artifacts=_artifacts(metrics_path),
+            **objective,
         )
 
     @staticmethod
@@ -171,11 +187,17 @@ class SandboxRunner:
         error: Optional[str],
         metrics: Optional[dict[str, float]] = None,
         artifacts: Optional[list[str]] = None,
+        primary_metric: Optional[str] = None,
+        primary_goal: Optional[_PrimaryGoal] = None,
+        primary_value: Optional[float] = None,
     ) -> ExperimentResult:
         return ExperimentResult(
             idea_id=idea_id,
             success=success,
             metrics=metrics or {},
+            primary_metric=primary_metric,
+            primary_goal=primary_goal,
+            primary_value=primary_value,
             artifacts=artifacts or [],
             logs=logs,
             execution_time_seconds=round(elapsed, 4),
@@ -235,6 +257,33 @@ def _fresh_metrics(work_dir: Path, script: Path, started_wall: float) -> Optiona
     if not fresh:
         return None
     return max(fresh, key=lambda path: path.stat().st_mtime)
+
+
+def _primary_objective(
+    payload: Any,
+) -> tuple[Optional[str], Optional[_PrimaryGoal], Optional[float]]:
+    """Keep the benchmark target that sits beside the numeric metrics object."""
+    if not isinstance(payload, dict):
+        return None, None, None
+
+    raw_metric = payload.get("primary_metric")
+    metric = raw_metric.strip() if isinstance(raw_metric, str) else ""
+    metric_name = metric or None
+
+    raw_goal = payload.get("primary_goal")
+    goal: Optional[_PrimaryGoal] = raw_goal if raw_goal in {"minimize", "maximize"} else None
+
+    raw_value = payload.get("primary_value")
+    value: Optional[float] = None
+    if isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool):
+        value = float(raw_value)
+    elif metric_name:
+        source = payload.get("metrics")
+        if isinstance(source, dict):
+            nested = source.get(metric_name)
+            if isinstance(nested, (int, float)) and not isinstance(nested, bool):
+                value = float(nested)
+    return metric_name, goal, value
 
 
 def _numeric_metrics(payload: Any) -> dict[str, float]:
