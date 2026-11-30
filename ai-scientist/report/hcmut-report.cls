@@ -12,7 +12,6 @@
 \RequirePackage{geometry,graphicx,indentfirst,setspace}
 \RequirePackage{booktabs}
 \RequirePackage[center]{caption}
-\documentclass{article}
 % \usepackage[margin=1in]{geometry}
 \usepackage{array}
 

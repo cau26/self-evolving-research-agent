@@ -24,7 +24,23 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+def _find_project_root() -> Path:
+    """Find the repo root even after this file is copied into runs/.
+
+    ``parents[2]`` is correct only for ``benchmarks/toy_diffusion/train.py``.
+    A sandbox copy lives under ``runs/.../train.py``.
+    """
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "benchmarks" / "output_contract.py").is_file():
+            return parent
+    if len(here.parents) > 2:
+        return here.parents[2]
+    return here.parent
+
+
+PROJECT_ROOT = _find_project_root()
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 

@@ -38,7 +38,7 @@ Cấu trúc thư mục mã nguồn trong \texttt{ai-scientist/} được tổ ch
 \texttt{src/execution/} & Tương tác ngoài: \texttt{arxiv\_search.py} và \texttt{sandbox\_runner.py}. \\
 \texttt{src/main.py} & Điểm vào dòng lệnh (CLI) ghép nối toàn bộ quy trình End-to-End. \\
 \texttt{benchmarks/} & Hợp đồng đầu ra chung (\texttt{output\_contract.py}) và hai bài toán \texttt{f\_mnist/}, \texttt{toy\_diffusion/}. \\
-\texttt{tests/} & Bộ 56 kiểm thử đơn vị và tích hợp ngoại tuyến kèm dữ liệu giả lập. \\
+\texttt{tests/} & Bộ 61 kiểm thử đơn vị và tích hợp ngoại tuyến kèm dữ liệu giả lập. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -225,21 +225,32 @@ LLM không thể sửa được lỗi.
   \State ghi $c$ vào thư mục $w$
   \State $E \gets \textsc{RunSandbox}(c, w, \tau)$
   \State $E.\mathit{diff} \gets \textsc{Diff}(c_0, c)$
+  \State nối vào $E.\mathit{logs}$ tóm tắt các lần thất bại trước đó
   \If{$E.\mathit{success}$ \textbf{or} $k = K + 1$}
     \State \Return $E$
   \EndIf
+  \State lưu tóm tắt lỗi của lần $k$, cắt còn 2\,000 ký tự
   \State $c \gets \textsc{Repair}(I_t, c, E.\mathit{error})$
 \EndFor
 \end{algorithmic}
 \end{algorithm}
 
-Lời nhắc hệ thống yêu cầu LLM tuân theo năm quy tắc: chỉ trả về một khối mã
-Python chứa toàn bộ tệp; giữ chương trình chạy được trên CPU trong 120 giây;
-không bịa số đo; ghi tệp \texttt{metrics.json} có đối tượng \texttt{metrics} và
-trường \texttt{success}; không xóa bước ghi kết quả và biểu đồ của mã gốc. Nhiệt
-độ lấy mẫu được đặt ở 0.2 để giảm độ ngẫu nhiên khi sửa mã. Tác tử lấy khối
-mã Python cuối cùng trong câu trả lời, phòng trường hợp LLM viết thêm ví dụ
-trước đó.
+Lời nhắc hệ thống yêu cầu LLM chỉ trả về một khối mã Python chứa toàn bộ tệp;
+giữ chương trình chạy được trên CPU trong 120 giây; không bịa số đo; ghi
+\texttt{metrics.json} với đối tượng \texttt{metrics} kiểu số và trường
+\texttt{success}; giữ \texttt{primary\_metric}, \texttt{primary\_goal} và
+\texttt{primary\_value} nếu tệp gốc đã có; giữ cách chọn thư mục dữ liệu qua
+\texttt{FMNIST\_DATA\_DIR} hoặc \texttt{resolve\_data\_dir}, không trỏ
+\texttt{DATA\_DIR} vào thư mục của tệp đang chạy; không xóa bước ghi kết quả và
+biểu đồ của mã gốc. Nhiệt độ lấy mẫu được đặt ở 0.2 để giảm độ ngẫu nhiên khi
+sửa mã. Tác tử lấy khối mã Python cuối cùng trong câu trả lời, phòng trường hợp
+LLM viết thêm ví dụ trước đó.
+
+Nếu lượt chạy thất bại và chưa hết số lần sửa, tác tử lưu một tóm tắt lỗi, cắt
+còn tối đa 2\,000 ký tự, với mốc \texttt{--- attempt k/4 failed ---}. Tóm tắt
+này được nối vào \texttt{logs} của các lượt sau, nên lỗi của lượt đầu không bị
+lượt thành công ghi đè. \texttt{error\_traceback} của kết quả cuối vẫn là lỗi
+của lượt vừa chạy, để lời nhắc sửa lỗi chỉ thấy lỗi hiện tại.
 
 Lời nhắc sửa lỗi yêu cầu rõ \emph{không được đổi giả thuyết}. Như vậy mọi thay
 đổi trong vòng sửa lỗi chỉ nhằm làm chương trình chạy được, còn việc thay đổi
@@ -267,8 +278,15 @@ Nguyên tắc quan trọng nhất là \emph{số đo chỉ đến từ chương 
 Runner chỉ đọc tệp \texttt{metrics.json} được ghi \emph{trong lần chạy hiện
 tại}, xác định bằng thời điểm sửa đổi tệp không sớm hơn thời điểm bắt đầu
 chạy. Một tệp kết quả cũ còn sót lại trong thư mục không được tính, kể cả khi
-chương trình mới bị lỗi. Từ tệp này, chỉ các giá trị số trong đối tượng
-\texttt{metrics} được giữ; các trường cấu hình hoặc giá trị kiểu logic bị loại.
+chương trình mới bị lỗi. Từ tệp này, các giá trị số trong đối tượng
+\texttt{metrics} được giữ trong \texttt{ExperimentResult.metrics}; các trường
+cấu hình, thời gian và giá trị kiểu logic không đưa vào từ điển đó. Ba trường
+mục tiêu nằm ngoài đối tượng \texttt{metrics} được giữ riêng:
+\texttt{primary\_metric}, \texttt{primary\_goal} (\texttt{minimize} hoặc
+\texttt{maximize}) và \texttt{primary\_value}. Nếu \texttt{primary\_value}
+thiếu, giá trị được lấy từ số đo có tên \texttt{primary\_metric}. Tiến trình
+con nhận \texttt{FMNIST\_DATA\_DIR} trỏ tới \texttt{benchmarks/f\_mnist/data}
+khi biến này chưa được đặt, để bản sao của Fashion-MNIST dùng chung một cache.
 Các tệp hình ảnh nằm cùng thư mục được đưa vào danh sách sản phẩm.
 
 Mọi tình huống thất bại đều được trả về dưới dạng kết quả với
@@ -317,9 +335,12 @@ Runner tạo ra.}
 \midrule
 \texttt{idea\_id} & Định danh ý tưởng được thí nghiệm \\
 \texttt{success} & Chương trình chạy xong và ghi được số đo hợp lệ \\
-\texttt{metrics} & Các số đo đọc từ \texttt{metrics.json} của lần chạy \\
+\texttt{metrics} & Các số đo đọc từ đối tượng \texttt{metrics} của lần chạy \\
+\texttt{primary\_metric} & Tên số đo chính, lấy từ \texttt{metrics.json} \\
+\texttt{primary\_goal} & Hướng tốt: \texttt{minimize} hoặc \texttt{maximize} \\
+\texttt{primary\_value} & Giá trị số đo chính của lần chạy này \\
 \texttt{artifacts} & Đường dẫn tới \texttt{metrics.json} và các hình vẽ \\
-\texttt{logs} & Số thứ tự lần chạy, mã thoát và nhật ký đã cắt bớt \\
+\texttt{logs} & Số thứ tự lần chạy, mã thoát, nhật ký đã cắt bớt và tóm tắt các lượt thất bại trước đó \\
 \texttt{execution\_time\_seconds} & Thời gian chạy đo từ bên ngoài tiến trình \\
 \texttt{diff\_patch} & Bản khác biệt giữa mã gốc và mã đã chạy \\
 \texttt{error\_traceback} & Thông tin lỗi khi thất bại, rỗng khi thành công \\
@@ -510,7 +531,10 @@ cộng thêm $10^{-6}$ để tránh chia cho 0. Dữ liệu tham chiếu là 1\,
 mới, không trùng với tập huấn luyện. Số đo càng thấp càng tốt. Chương trình
 còn ghi sai số bình phương trung bình của nhiễu trên tập huấn luyện và tập
 kiểm định, cùng hai hình: đường cong mất mát và hình so sánh dữ liệu với mẫu
-sinh.
+sinh. Tệp \texttt{train.py} tìm thư mục gốc của dự án bằng cách đi lên cho tới
+khi thấy \texttt{benchmarks/output\_contract.py}. Nhờ vậy bản sao trong
+\texttt{runs/} vẫn nhập được hợp đồng ghi \texttt{metrics.json}.
+\texttt{parents[2]} chỉ dùng khi không tìm thấy thư mục đó.
 
 \subsubsection{Reduced Fashion-MNIST}
 \label{sec:fmnist}
@@ -519,7 +543,12 @@ sinh.
 xám $28 \times 28$ của 10 loại sản phẩm thời trang, với 60\,000 ảnh huấn luyện
 và 10\,000 ảnh kiểm tra. Để giữ thời gian chạy ngắn, chương trình lấy ngẫu
 nhiên 2\,000 ảnh huấn luyện và 500 ảnh kiểm tra theo hạt giống cố định. Ảnh
-được chuẩn hóa về khoảng $[-1, 1]$.
+được chuẩn hóa về khoảng $[-1, 1]$. Thư mục dữ liệu không nằm cạnh bản sao của
+\texttt{train.py}. Hàm \texttt{resolve\_data\_dir} ưu tiên biến môi trường
+\texttt{FMNIST\_DATA\_DIR}, rồi tìm \texttt{benchmarks/f\_mnist/data} bằng cách
+đi lên từ vị trí tệp. Sandbox Runner gán biến này khi nó chưa có, nên các vòng
+lặp dùng chung một cache. \texttt{torchvision} chỉ tải dữ liệu khi cache còn
+trống.
 
 \paragraph{Mô hình.} Mạng tích chập nhỏ gồm hai khối tích chập $3 \times 3$
 với 16 và 32 bộ lọc, mỗi khối có ReLU và lớp gộp cực đại $2 \times 2$, tiếp
@@ -608,14 +637,14 @@ Hai luồng tích hợp được kiểm tra là Planner tới Idea Generator và
 tới Idea Generator rồi Novelty Checker. Trong kịch bản sinh một ý tưởng,
 không trùng lịch sử và có tài liệu, LLM client chung ghi nhận bốn lần gọi:
 lập kế hoạch, sinh ý tưởng, sinh truy vấn và đánh giá tính mới. Toàn bộ
-37~kiểm thử này đều đạt cùng với 5~kiểm thử thực thi (Mục~\ref{sec:test-experiment})
+37~kiểm thử này đều đạt cùng với 10~kiểm thử thực thi (Mục~\ref{sec:test-experiment})
 và 14~kiểm thử điều phối -- phản biện, nâng tổng số kiểm thử tự động đạt
-chuẩn của repository lên 56/56 kiểm thử.
+chuẩn của repository lên 61/61 kiểm thử.
 
 \subsubsection{Experiment Agent and Sandbox Runner}
 \label{sec:test-experiment}
 
-Năm kiểm thử đơn vị trong \texttt{tests/test\_experiment\_sandbox.py} kiểm tra
+Mười kiểm thử đơn vị trong \texttt{tests/test\_experiment\_sandbox.py} kiểm tra
 Sandbox Runner và Experiment Agent một cách độc lập với các tác tử khác. Ý
 tưởng đầu vào được đọc từ tệp giả lập \texttt{tests/fixtures/mock\_idea.json}.
 Thay cho LLM thật, kiểm thử dùng một đối tượng trả lời theo kịch bản định sẵn,
@@ -643,16 +672,28 @@ Bảng~\ref{tab:unit-tests-experiment} mô tả từng kiểm thử.
   & Chương trình chạy quá 1 giây bị dừng và trả về lỗi \texttt{TimeoutExpired}
     thay vì ném ngoại lệ \\
 \texttt{\footnotesize test\_repairs\_once\_using\_mock\_idea}
-  & Bản mã đầu lỗi, nhật ký lỗi được đưa lại cho LLM, bản sửa chạy được và số
-    đo đúng giá trị mong đợi \\
+  & Bản mã đầu lỗi, nhật ký lỗi được đưa lại cho LLM, bản sửa chạy được, số
+    đo đúng giá trị mong đợi và nhật ký cuối vẫn còn lỗi của lượt đầu \\
 \texttt{\footnotesize test\_stops\_after\_three\_repairs}
-  & LLM luôn trả mã lỗi; tác tử dừng sau đúng bốn lần chạy (một bản đầu và ba
-    lần sửa) \\
+  & LLM luôn trả mã lỗi; tác tử dừng sau đúng bốn lần chạy và nhật ký cuối còn
+    mốc lỗi của lượt 1 và lượt 3 \\
+\texttt{\footnotesize test\_keeps\_primary\_objective\_from\_metrics\_json}
+  & Giữ \texttt{primary\_metric}, \texttt{primary\_goal} và
+    \texttt{primary\_value}; không đưa các trường này vào từ điển \texttt{metrics} \\
+\texttt{\footnotesize test\_primary\_value\_falls\_back\_to\_named\_metric}
+  & Khi thiếu \texttt{primary\_value}, lấy giá trị từ số đo cùng tên;
+    \texttt{primary\_goal} không hợp lệ thì bỏ \\
+\texttt{\footnotesize test\_child\_uses\_shared\_fmnist\_cache}
+  & Tiến trình con nhận \texttt{FMNIST\_DATA\_DIR} trỏ tới cache chung \\
+\texttt{\footnotesize test\_env\_overrides\_script\_location}
+  & \texttt{FMNIST\_DATA\_DIR} được ưu tiên hơn vị trí của tệp đang chạy \\
+\texttt{\footnotesize test\_walks\_up\_to\_benchmark\_cache\_for\_a\_copied\_script}
+  & Bản sao trong \texttt{runs/} vẫn tìm được \texttt{benchmarks/f\_mnist/data} \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Cả năm kiểm thử đều đạt với tổng thời gian khoảng 1.4 giây khi chạy từ thư mục \texttt{ai-scientist} bằng lệnh:
+Cả mười kiểm thử đều đạt khi chạy từ thư mục \texttt{ai-scientist} bằng lệnh:
 \begin{center}
 \texttt{\small python -m unittest tests.test\_experiment\_sandbox -v}
 \end{center}
@@ -685,13 +726,13 @@ Bảng~\ref{tab:test-summary-all} tổng hợp kết quả chạy toàn bộ b�
 \texttt{\footnotesize test\_planner.py} & \texttt{Planner} & 9 / 9 & 100\% \\
 \texttt{\footnotesize test\_idea\_generator.py} & \texttt{IdeaGenerator} & 10 / 10 & 100\% \\
 \texttt{\footnotesize test\_novelty\_checker.py} & \texttt{NoveltyChecker}, \texttt{ArxivSearch} & 18 / 18 & 100\% \\
-\texttt{\footnotesize test\_experiment\_sandbox.py} & \texttt{ExperimentAgent}, \texttt{SandboxRunner} & 5 / 5 & 100\% \\
+\texttt{\footnotesize test\_experiment\_sandbox.py} & \texttt{ExperimentAgent}, \texttt{SandboxRunner} & 10 / 10 & 100\% \\
 \texttt{\footnotesize test\_core\_orchestrator.py} & \texttt{Budget}, \texttt{Store}, \texttt{Selection}, \texttt{Manager}, CLI & 11 / 11 & 100\% \\
 \texttt{\footnotesize test\_review\_agent.py} & \texttt{ReviewAgent} & 3 / 3 & 100\% \\
 \midrule
-\textbf{Tổng cộng} & \textbf{Toàn bộ 6 bộ kiểm thử} & \textbf{56 / 56} & \textbf{100\%} \\
+\textbf{Tổng cộng} & \textbf{Toàn bộ 6 bộ kiểm thử} & \textbf{61 / 61} & \textbf{100\%} \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Toàn bộ 56/56~kiểm thử đều đạt (tổng thời gian chạy khoảng 2.19~giây), xác nhận tính đúng đắn về mặt logic, hợp đồng dữ liệu và khả năng chịu lỗi của toàn bộ hệ thống trước khi chạy thực nghiệm với API thật.
+Toàn bộ 61/61~kiểm thử đều đạt (tổng thời gian chạy khoảng 3.5~giây), xác nhận tính đúng đắn về mặt logic, hợp đồng dữ liệu và khả năng chịu lỗi của toàn bộ hệ thống trước khi chạy thực nghiệm với API thật.

@@ -26,10 +26,28 @@ from torch import nn
 from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, transforms
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+def _find_project_root() -> Path:
+    """Find the repo root even after this file is copied into runs/.
+
+    ``parents[2]`` is correct only for ``benchmarks/f_mnist/train.py``.
+    A sandbox copy lives under ``runs/.../train.py``, so walk upward until
+    the Fashion-MNIST package is visible.
+    """
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "benchmarks" / "f_mnist" / "data_dir.py").is_file():
+            return parent
+    if len(here.parents) > 2:
+        return here.parents[2]
+    return here.parent
+
+
+PROJECT_ROOT = _find_project_root()
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from benchmarks.f_mnist.data_dir import resolve_data_dir
 from benchmarks.output_contract import write_run_output
 
 BENCHMARK = "f_mnist"
@@ -37,7 +55,9 @@ BASELINE_NAME = "small_cnn_1epoch"
 PRIMARY_METRIC = "test_accuracy"
 PRIMARY_GOAL = "maximize"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "baseline_out"
-DATA_DIR = Path(__file__).resolve().parent / "data"
+# Shared cache. Do not point this at the directory of a copied script:
+# SandboxRunner sets FMNIST_DATA_DIR so each iteration reuses one download.
+DATA_DIR = resolve_data_dir(Path(__file__))
 CLASS_NAMES = [
     "T-shirt",
     "Trouser",

@@ -95,6 +95,18 @@ class ExperimentResult(BaseModel):
         default_factory=dict,
         description="Các chỉ số thực nghiệm đo được (accuracy, loss, delta...)",
     )
+    primary_metric: Optional[str] = Field(
+        default=None,
+        description="Tên thước đo chính đọc từ metrics.json, ví dụ test_accuracy",
+    )
+    primary_goal: Optional[Literal["minimize", "maximize"]] = Field(
+        default=None,
+        description="Hướng tối ưu của thước đo chính, dùng để tính Delta mà không đoán bài toán",
+    )
+    primary_value: Optional[float] = Field(
+        default=None,
+        description="Giá trị thước đo chính của lần chạy này",
+    )
     artifacts: list[str] = Field(
         default_factory=list,
         description="Danh sách đường dẫn các file kết quả / biểu đồ",
