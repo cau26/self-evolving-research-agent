@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from src.core.budget import Budget
-from src.core.iteration_manager import IterationManager
+from src.core.iteration_manager import (
+    IterationManager,
+    compute_metric_delta,
+    load_baseline_snapshot,
+)
 from src.core.schema import (
     ExperimentResult,
     HumanFeedback,
@@ -146,6 +151,18 @@ class BudgetTests(unittest.TestCase):
             budget.record_llm_call(-1)
         with self.assertRaises(ValueError):
             budget.record_experiment(-1)
+        with self.assertRaises(ValueError):
+            budget.sync_llm_calls(-1)
+
+    def test_sync_llm_calls_and_budget_state_fields(self) -> None:
+        budget = Budget(max_llm_calls=20, max_experiments=5)
+        budget.sync_llm_calls(7)
+        budget.record_experiment(2)
+        state = budget.to_budget_state(remaining_iterations=1)
+        self.assertEqual(state.llm_calls_used, 7)
+        self.assertEqual(state.experiments_used, 2)
+        self.assertEqual(state.max_llm_calls, 20)
+        self.assertEqual(state.max_experiments, 5)
 
 
 class StoreTests(unittest.TestCase):
@@ -203,6 +220,23 @@ class SelectionStrategyTests(unittest.TestCase):
         all_reviewed = [Review(idea_id="a"), Review(idea_id="b")]
         self.assertIsNone(strategy.select(ideas, novelty, all_reviewed))
         self.assertIsNone(strategy.select([], [], []))
+
+    def test_selection_modes_and_validation(self) -> None:
+        strategy = SelectionStrategy(mode="highest_score")
+        incomplete = ResearchIdea(
+            id="weak", title="Weak", hypothesis="H1", observable_prediction="", code_changes_plan=""
+        )
+        complete = _make_idea("strong")
+        novelty = [
+            NoveltyAssessment(idea_id="weak", is_novel=True, rationale="ok"),
+            NoveltyAssessment(idea_id="strong", is_novel=True, rationale="ok"),
+        ]
+        selected = strategy.select([incomplete, complete], novelty, [])
+        self.assertIsNotNone(selected)
+        self.assertEqual(selected.id, "strong")
+
+        with self.assertRaises(ValueError):
+            SelectionStrategy(mode="unknown_mode")
 
 
 class IterationManagerTests(unittest.TestCase):
@@ -335,6 +369,195 @@ class IterationManagerTests(unittest.TestCase):
             self.assertEqual(exp_agent.executed_ids, [])
             self.assertEqual(records[0].results, [])
             self.assertFalse(records[0].human_feedback[0].approved)
+
+    def test_baseline_autoload_markov_feedback_and_lineage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bench_dir = Path(tmp) / "f_mnist"
+            (bench_dir / "baseline_out").mkdir(parents=True)
+            (bench_dir / "train.py").write_text("print('ok')", encoding="utf-8")
+            (bench_dir / "baseline_out" / "metrics.json").write_text(
+                json.dumps(
+                    {
+                        "primary_metric": "test_accuracy",
+                        "primary_goal": "maximize",
+                        "metrics": {"test_accuracy": 0.688, "train_loss": 1.668},
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            snap = load_baseline_snapshot(bench_dir / "train.py")
+            self.assertEqual(snap["primary_metric"], "test_accuracy")
+            self.assertEqual(snap["primary_goal"], "maximize")
+
+            plan = ResearchPlan(objective="Improve F-MNIST", steps=["Run"])
+            idea_gen = _StubIdeaGenerator([[_make_idea("b1")], [_make_idea("b2")]])
+            exp_agent = _StubExperimentAgent(
+                {
+                    "b1": ExperimentResult(
+                        idea_id="b1", success=True, metrics={"test_accuracy": 0.612}
+                    ),
+                    "b2": ExperimentResult(
+                        idea_id="b2", success=True, metrics={"test_accuracy": 0.750}
+                    ),
+                }
+            )
+            manager = IterationManager(
+                planner=_StubPlanner(plan),
+                idea_generator=idea_gen,
+                novelty_checker=_StubNoveltyChecker(novel_ids={"b1", "b2"}),
+                experiment_agent=exp_agent,
+                review_agent=_StubReviewAgent(accepted=True, score=7.5),
+                selection_strategy=SelectionStrategy(),
+                store=Store(Path(tmp) / "run_b"),
+                budget=Budget(max_llm_calls=30, max_experiments=5),
+                source_path=bench_dir / "train.py",
+                max_iterations=2,
+                ideas_per_iteration=1,
+                loop_mode="baseline",
+            )
+
+            records = manager.run("Improve F-MNIST")
+            self.assertEqual(len(records), 2)
+            # Plan enriched with B0 and primary_goal
+            self.assertEqual(records[0].plan.baseline_metrics["test_accuracy"], 0.688)
+            self.assertEqual(records[0].plan.primary_metric, "test_accuracy")
+            self.assertEqual(records[0].plan.primary_goal, "maximize")
+            # Lineage updated per iteration
+            self.assertEqual(records[0].ideas[0].iteration, 1)
+            self.assertIsNone(records[0].ideas[0].parent_idea_id)
+            self.assertEqual(records[1].ideas[0].iteration, 2)
+            self.assertEqual(records[1].ideas[0].parent_idea_id, "b1")
+            # Iteration 2 in baseline mode receives Markov-1 previous iteration feedback
+            self.assertTrue(
+                any("Previous iteration (Markov-1)" in c for c in idea_gen.plans_seen[1].constraints)
+            )
+            # Delta computation check for maximize and minimize
+            self.assertAlmostEqual(
+                compute_metric_delta(records[0].results[0], records[0].plan), -0.076, places=4
+            )
+            min_plan = ResearchPlan(
+                objective="Reduce KL",
+                primary_metric="kl_divergence",
+                primary_goal="minimize",
+                baseline_metrics={"kl_divergence": 1.387},
+            )
+            self.assertAlmostEqual(
+                compute_metric_delta(
+                    ExperimentResult(idea_id="t1", success=True, metrics={"kl_divergence": 1.314}),
+                    min_plan,
+                ),
+                0.073,
+                places=4,
+            )
+
+    def test_proposed_memory_enforces_positive_delta_and_budget_sync(self) -> None:
+        class _CountingLLM:
+            def __init__(self) -> None:
+                self.call_count = 0
+
+        llm = _CountingLLM()
+
+        class _CountingExperiment(_StubExperimentAgent):
+            def run(self, idea: ResearchIdea, source_path: Path, work_dir: Path | None = None) -> ExperimentResult:
+                llm.call_count += 3  # Simulate 1 initial + 2 repairs inside ExperimentAgent
+                return super().run(idea, source_path, work_dir=work_dir)
+
+        class _CountingPlanner(_StubPlanner):
+            def run(self, request: str) -> ResearchPlan:
+                llm.call_count += 1
+                return super().run(request)
+
+        plan = ResearchPlan(
+            objective="Improve F-MNIST",
+            primary_metric="test_accuracy",
+            primary_goal="maximize",
+            baseline_metrics={"test_accuracy": 0.688},
+            steps=["Run"],
+        )
+        exp_agent = _CountingExperiment(
+            {
+                "neg": ExperimentResult(
+                    idea_id="neg", success=True, metrics={"test_accuracy": 0.612}
+                ),
+                "pos": ExperimentResult(
+                    idea_id="pos", success=True, metrics={"test_accuracy": 0.740}
+                ),
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            budget = Budget(max_llm_calls=30, max_experiments=5)
+            manager = IterationManager(
+                planner=_CountingPlanner(plan),
+                idea_generator=_StubIdeaGenerator([[_make_idea("neg")], [_make_idea("pos")]]),
+                novelty_checker=_StubNoveltyChecker(novel_ids={"neg", "pos"}),
+                experiment_agent=exp_agent,
+                review_agent=_StubReviewAgent(accepted=True, score=7.5),
+                selection_strategy=SelectionStrategy(),
+                store=Store(Path(tmp) / "run_p"),
+                budget=budget,
+                llm_client=llm,
+                max_iterations=2,
+                ideas_per_iteration=1,
+                loop_mode="proposed",
+            )
+
+            records = manager.run("Improve F-MNIST")
+            # Round 1 had delta = -0.076: must go to failed_hypotheses & dead_ends even though review.accepted=True!
+            self.assertEqual(len(records[0].memory_snapshot.verified_insights), 0)
+            self.assertEqual(len(records[0].memory_snapshot.failed_hypotheses), 1)
+            self.assertEqual(len(records[0].memory_snapshot.dead_ends), 1)
+            # Round 2 had delta = +0.052: must go to verified_insights!
+            self.assertEqual(len(records[1].memory_snapshot.verified_insights), 1)
+            self.assertEqual(records[1].memory_snapshot.best_program_state["idea_id"], "pos")
+            # Budget synced directly with llm.call_count (1 planner + 3 exp1 + 3 exp2 = 7)
+            self.assertEqual(budget.llm_calls_used, 7)
+            self.assertEqual(records[1].budget_snapshot.llm_calls_used, 7)
+            self.assertEqual(records[1].budget_snapshot.experiments_used, 2)
+
+    def test_copilot_gate_2_and_gate_3_flow(self) -> None:
+        plan = ResearchPlan(objective="Test gates 2 & 3", steps=["Step"])
+        review_agent = _StubReviewAgent()
+        idea_gen = _StubIdeaGenerator([[_make_idea("g1")], [_make_idea("g2")]])
+        seen_gates: list[str] = []
+
+        def callback(gate_name: str, ctx: dict) -> HumanFeedback:
+            seen_gates.append(gate_name)
+            if gate_name == "gate_2_experiment" and ctx["iteration"] == 1:
+                return HumanFeedback(gate_name=gate_name, approved=False, notes="Skip review for iter 1")
+            if gate_name == "gate_3_review":
+                return HumanFeedback(gate_name=gate_name, approved=True, notes="Focus on epochs")
+            return HumanFeedback(gate_name=gate_name, approved=True, notes="")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = IterationManager(
+                planner=_StubPlanner(plan),
+                idea_generator=idea_gen,
+                novelty_checker=_StubNoveltyChecker(novel_ids={"g1", "g2"}),
+                experiment_agent=_StubExperimentAgent(),
+                review_agent=review_agent,
+                selection_strategy=SelectionStrategy(),
+                store=Store(Path(tmp) / "gates"),
+                budget=Budget(max_llm_calls=30, max_experiments=5),
+                max_iterations=2,
+                ideas_per_iteration=1,
+                loop_mode="proposed",
+                auto_approve=False,
+                approval_callback=callback,
+            )
+
+            records = manager.run("Test gates 2 & 3")
+            self.assertEqual(len(records), 2)
+            # Iter 1 rejected at Gate 2 -> skipped review
+            self.assertEqual(records[0].reviews, [])
+            # Iter 2 passed Gate 1, Gate 2, Gate 3 -> reviewed
+            self.assertEqual(review_agent.reviewed_ids, ["g2"])
+            self.assertIn("gate_2_experiment", seen_gates)
+            self.assertIn("gate_3_review", seen_gates)
+            # Steering notes from iter 1 gate 2 reached iter 2 constraints
+            self.assertTrue(
+                any("Skip review for iter 1" in c for c in idea_gen.plans_seen[1].constraints)
+            )
 
 
 class CliTests(unittest.TestCase):
