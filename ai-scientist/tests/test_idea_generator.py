@@ -9,7 +9,12 @@ from unittest.mock import Mock, patch
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import ValidationError
 
-from src.agents.idea_generator import IDEA_GENERATOR_SYSTEM_PROMPT, IdeaGenerator, main
+from src.agents.idea_generator import (
+    IDEA_GENERATOR_SYSTEM_PROMPT,
+    IdeaGenerator,
+    main,
+    summarize_train_script,
+)
 from src.agents.planner import Planner
 from src.core.schema import ResearchIdea, ResearchPlan
 from src.llm.client import LLMClient
@@ -60,8 +65,12 @@ class IdeaGeneratorTests(unittest.TestCase):
             self.assertIsNone(idea.parent_idea_id)
         self.assertEqual(plan.model_dump(), original)
         args, kwargs = self.client.structured.call_args
-        sent_plan = json.loads(args[1].split("\n\n", 1)[1])
-        self.assertEqual(sent_plan, original)
+        sent_payload = json.loads(args[1].split("\n\n", 1)[1])
+        self.assertEqual(sent_payload["plan"], original)
+        self.assertIn("baseline_context", sent_payload)
+        self.assertEqual(
+            sent_payload["baseline_context"]["baseline_metrics"], original["baseline_metrics"]
+        )
         self.assertIn("exactly 3", args[1])
         self.assertEqual(kwargs["agent_name"], "idea_generator")
         self.assertEqual(kwargs["system_prompt"], IDEA_GENERATOR_SYSTEM_PROMPT)
@@ -77,7 +86,96 @@ class IdeaGeneratorTests(unittest.TestCase):
         args, kwargs = self.client.structured.call_args
         self.assertEqual(kwargs["model"], "test-model")
         self.assertIn('"benchmark_name": "toy_diffusion"', args[1])
-        self.assertEqual(json.loads(args[1].split("\n\n", 1)[1])["baseline_metrics"], {})
+        sent_payload = json.loads(args[1].split("\n\n", 1)[1])
+        self.assertEqual(sent_payload["plan"]["baseline_metrics"], {})
+        self.assertEqual(sent_payload["baseline_context"]["baseline_metrics"], {})
+        self.assertEqual(sent_payload["baseline_context"]["primary_metric"], "kl_divergence")
+        self.assertEqual(sent_payload["baseline_context"]["primary_goal"], "minimize")
+        self.assertIn("NoiseMLP", sent_payload["baseline_context"]["train_script_summary"])
+
+    def test_includes_f_mnist_baseline_metrics_and_train_script_context(self):
+        plan = sample_plan(
+            baseline_metrics={
+                "train_loss": 1.6683,
+                "test_loss": 0.9683,
+                "test_accuracy": 0.688,
+            },
+            primary_metric="test_accuracy",
+            primary_goal="maximize",
+        )
+        self.generator.run(plan)
+        args, _ = self.client.structured.call_args
+        sent_payload = json.loads(args[1].split("\n\n", 1)[1])
+        ctx = sent_payload["baseline_context"]
+        self.assertEqual(ctx["baseline_metrics"]["train_loss"], 1.6683)
+        self.assertEqual(ctx["baseline_metrics"]["test_loss"], 0.9683)
+        self.assertEqual(ctx["baseline_metrics"]["test_accuracy"], 0.688)
+        self.assertEqual(ctx["primary_metric"], "test_accuracy")
+        self.assertEqual(ctx["primary_goal"], "maximize")
+        self.assertEqual(ctx["baseline_config"].get("epochs"), 1)
+        self.assertIn("SmallCNN", ctx["train_script_summary"])
+        self.assertIn("epochs=1", ctx["train_script_summary"])
+
+    def test_explicit_baseline_overrides_do_not_mutate_plan(self):
+        plan = sample_plan(baseline_metrics={})
+        original = plan.model_dump()
+        override_metrics = {"train_loss": 1.5, "test_loss": 1.0, "test_accuracy": 0.70}
+        override_config = {"epochs": 1, "lr": 0.001, "batch_size": 64}
+        override_summary = "Custom SmallCNN baseline trained for 1 epoch"
+
+        self.generator.run(
+            plan,
+            baseline_metrics=override_metrics,
+            baseline_config=override_config,
+            baseline_summary=override_summary,
+        )
+
+        self.assertEqual(plan.model_dump(), original)
+        args, _ = self.client.structured.call_args
+        sent_payload = json.loads(args[1].split("\n\n", 1)[1])
+        self.assertEqual(sent_payload["plan"]["baseline_metrics"], override_metrics)
+        self.assertEqual(sent_payload["baseline_context"]["baseline_metrics"], override_metrics)
+        self.assertEqual(sent_payload["baseline_context"]["baseline_config"], override_config)
+        self.assertEqual(sent_payload["baseline_context"]["train_script_summary"], override_summary)
+
+    def test_custom_source_path_and_invalid_baseline_args(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "train.py"
+            script.write_text(
+                '"""Custom CNN baseline."""\n'
+                "import torch\n"
+                "from torch import nn\n"
+                "BASELINE_NAME = 'custom_cnn'\n"
+                "class TinyNet(nn.Module):\n"
+                "    def __init__(self):\n"
+                "        super().__init__()\n"
+                "        self.fc = nn.Linear(10, 2)\n"
+                "def train():\n"
+                "    epochs = 2\n"
+                "    lr = 0.005\n"
+                "    optimizer = torch.optim.Adam([], lr=lr)\n",
+                encoding="utf-8",
+            )
+            summary = summarize_train_script(script)
+            self.assertIn("TinyNet", summary)
+            self.assertIn("epochs=2", summary)
+            self.assertIn("lr=0.005", summary)
+
+            self.generator.run(sample_plan(), source_path=script)
+            args, _ = self.client.structured.call_args
+            sent_payload = json.loads(args[1].split("\n\n", 1)[1])
+            self.assertIn("TinyNet", sent_payload["baseline_context"]["train_script_summary"])
+
+        self.client.structured.reset_mock()
+        with self.assertRaises(TypeError):
+            self.generator.run(sample_plan(), baseline_metrics="invalid")  # type: ignore[arg-type]
+        with self.assertRaises(TypeError):
+            self.generator.run(sample_plan(), baseline_metrics={"test_accuracy": True})  # type: ignore[dict-item]
+        with self.assertRaises(TypeError):
+            self.generator.run(sample_plan(), baseline_config="invalid")  # type: ignore[arg-type]
+        with self.assertRaises(TypeError):
+            self.generator.run(sample_plan(), baseline_summary=123)  # type: ignore[arg-type]
+        self.client.structured.assert_not_called()
 
     def test_application_assigns_lineage_and_ids_without_mutating_provider_output(self):
         payload = {"ideas": [sample_idea(id="reused", iteration=9, parent_idea_id="fake_parent")]}
