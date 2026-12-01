@@ -180,7 +180,11 @@ class IterationManager:
                     print(f"  feedback: {review.feedback}")
             prompt_msg = "Approve review and continue loop? [y/N]: "
 
-        answer = input(prompt_msg).strip().lower()
+        while True:
+            answer = input(prompt_msg).strip().lower()
+            if answer in {"y", "yes", "n", "no", ""}:
+                break
+            print("Invalid input. Please enter 'y' (yes) or 'n' (no).")
         notes = ""
         if answer not in {"y", "yes"}:
             notes = input("Optional feedback notes: ").strip()
@@ -191,24 +195,33 @@ class IterationManager:
     @staticmethod
     def _plan_with_last_iteration(
         plan: ResearchPlan,
-        last_idea: ResearchIdea,
-        last_result: ExperimentResult,
+        last_idea: Optional[ResearchIdea],
+        last_result: Optional[ExperimentResult],
         last_review: Optional[Review],
-        last_delta: Optional[float],
+        steering_notes: Optional[list[str]] = None,
     ) -> ResearchPlan:
-        """Attach Markov-1 feedback (I_{t-1}, E_{t-1}, R_{t-1}) for baseline mode."""
-        delta_str = f", delta={last_delta:+.4f}" if last_delta is not None else ""
-        review_str = (
-            f"score={last_review.score:.1f}/10, feedback={last_review.feedback}"
-            if last_review is not None
-            else "no review"
+        """Attach pure Markov-1 feedback (I_{t-1}, E_{t-1}, R_{t-1}) for 4-param baseline."""
+        extra_constraints: list[str] = []
+        if last_idea is not None and last_result is not None:
+            review_str = (
+                f"score={last_review.score:.1f}/10, feedback={last_review.feedback}"
+                if last_review is not None
+                else "no review"
+            )
+            extra_constraints.append(
+                f"Previous iteration (Markov-1) [{last_idea.id}] '{last_idea.title}': "
+                f"success={last_result.success}, metrics={last_result.metrics}; "
+                f"review=({review_str}). Propose the next hypothesis based on this evidence."
+            )
+        if steering_notes:
+            extra_constraints.append(
+                f"Latest human Co-pilot note: {steering_notes[-1]}"
+            )
+        if not extra_constraints:
+            return plan
+        return plan.model_copy(
+            update={"constraints": [*plan.constraints, *extra_constraints]}
         )
-        hint = (
-            f"Previous iteration (Markov-1) [{last_idea.id}] '{last_idea.title}': "
-            f"success={last_result.success}, metrics={last_result.metrics}{delta_str}; "
-            f"review=({review_str}). Propose the next hypothesis based on this evidence."
-        )
-        return plan.model_copy(update={"constraints": [*plan.constraints, hint]})
 
     @staticmethod
     def _plan_with_memory(
@@ -294,7 +307,8 @@ class IterationManager:
 
         plan: ResearchPlan = self.planner.run(request)
         self._sync_budget_llm_calls(fallback_increment=1)
-        plan = self._enrich_plan_with_baseline(plan)
+        if self.loop_mode == "proposed":
+            plan = self._enrich_plan_with_baseline(plan)
 
         records: list[IterationRecord] = []
         explored_ideas: list[ResearchIdea] = []
@@ -313,12 +327,10 @@ class IterationManager:
 
             if self.loop_mode == "proposed":
                 active_plan = self._plan_with_memory(plan, memory, steering_notes)
-            elif last_idea is not None and last_result is not None:
-                active_plan = self._plan_with_last_iteration(
-                    plan, last_idea, last_result, last_review, last_delta
-                )
             else:
-                active_plan = plan
+                active_plan = self._plan_with_last_iteration(
+                    plan, last_idea, last_result, last_review, steering_notes
+                )
 
             raw_ideas: list[ResearchIdea] = self.idea_generator.run(
                 active_plan, num_ideas=self.ideas_per_iteration
@@ -457,9 +469,16 @@ class IterationManager:
                 records.append(record)
                 break
 
-            review: Review = self.review_agent.run(
-                result, idea=selected_idea, plan=plan
-            )
+            review_kwargs: dict[str, Any] = {"idea": selected_idea, "plan": plan}
+            if self.loop_mode == "baseline":
+                try:
+                    review: Review = self.review_agent.run(
+                        result, **review_kwargs, enforce_delta_guard=False
+                    )
+                except TypeError:
+                    review = self.review_agent.run(result, **review_kwargs)
+            else:
+                review = self.review_agent.run(result, **review_kwargs)
             self._sync_budget_llm_calls(fallback_increment=1)
             all_reviews.append(review)
 

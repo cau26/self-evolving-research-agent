@@ -174,6 +174,7 @@ class ReviewAgent:
         primary_metric: Optional[str] = None,
         primary_goal: Optional[str] = None,
         delta: Optional[float] = None,
+        enforce_delta_guard: bool = True,
     ) -> Review:
         """Review ``result`` and return a validated Review bound to ``result.idea_id``."""
         if not isinstance(result, ExperimentResult):
@@ -268,7 +269,7 @@ class ReviewAgent:
                 updates["suggested_next_steps"] = (
                     "Inspect error_traceback and fix runtime/code issues before re-running."
                 )
-        elif computed_delta is not None and computed_delta <= 0.0:
+        elif enforce_delta_guard and computed_delta is not None and computed_delta <= 0.0:
             updates["hypothesis_confirmed"] = False
             updates["accepted"] = False
             updates["score"] = min(float(updates["score"]), 5.0)

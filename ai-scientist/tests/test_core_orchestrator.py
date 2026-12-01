@@ -419,10 +419,10 @@ class IterationManagerTests(unittest.TestCase):
 
             records = manager.run("Improve F-MNIST")
             self.assertEqual(len(records), 2)
-            # Plan enriched with B0 and primary_goal
-            self.assertEqual(records[0].plan.baseline_metrics["test_accuracy"], 0.688)
-            self.assertEqual(records[0].plan.primary_metric, "test_accuracy")
-            self.assertEqual(records[0].plan.primary_goal, "maximize")
+            # Pure 4-param baseline does NOT inject B0 / G into plan
+            self.assertEqual(records[0].plan.baseline_metrics, {})
+            self.assertIsNone(records[0].plan.primary_metric)
+            self.assertIsNone(records[0].plan.primary_goal)
             # Lineage updated per iteration
             self.assertEqual(records[0].ideas[0].iteration, 1)
             self.assertIsNone(records[0].ideas[0].parent_idea_id)
@@ -432,9 +432,28 @@ class IterationManagerTests(unittest.TestCase):
             self.assertTrue(
                 any("Previous iteration (Markov-1)" in c for c in idea_gen.plans_seen[1].constraints)
             )
+            # Proposed mode DOES enrich plan with B0 and primary_goal (G)
+            proposed_mgr = IterationManager(
+                planner=_StubPlanner(plan),
+                idea_generator=_StubIdeaGenerator([[_make_idea("b1")]]),
+                novelty_checker=_StubNoveltyChecker(novel_ids={"b1"}),
+                experiment_agent=exp_agent,
+                review_agent=_StubReviewAgent(accepted=True, score=7.5),
+                selection_strategy=SelectionStrategy(),
+                store=Store(Path(tmp) / "run_p_enrich"),
+                budget=Budget(max_llm_calls=30, max_experiments=5),
+                source_path=bench_dir / "train.py",
+                max_iterations=1,
+                ideas_per_iteration=1,
+                loop_mode="proposed",
+            )
+            proposed_records = proposed_mgr.run("Improve F-MNIST")
+            self.assertEqual(proposed_records[0].plan.baseline_metrics["test_accuracy"], 0.688)
+            self.assertEqual(proposed_records[0].plan.primary_metric, "test_accuracy")
+            self.assertEqual(proposed_records[0].plan.primary_goal, "maximize")
             # Delta computation check for maximize and minimize
             self.assertAlmostEqual(
-                compute_metric_delta(records[0].results[0], records[0].plan), -0.076, places=4
+                compute_metric_delta(proposed_records[0].results[0], proposed_records[0].plan), -0.076, places=4
             )
             min_plan = ResearchPlan(
                 objective="Reduce KL",
