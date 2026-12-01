@@ -1,6 +1,53 @@
 \section{Task Assignment and Project Timeline}
+\label{sec:appendix-b}
 % Owner: Cầu
 
-% TODO [Cầu]: Add two concise tables:
-% 1. Team Task Assignment (Nguyễn Hữu Cầu - 2352129, Nguyễn Chí Nhân - 2312430, Phan Trần Quốc Tuấn - 2353273).
-% 2. Project Timeline from Midterm Survey (Oct 2026) -> Draft Report (30/11/2026) -> Final Submission (06/12/2026).
+Phụ lục này tóm tắt phân công nhiệm vụ giữa ba thành viên và các mốc tiến độ thực hiện của nhóm trong học kỳ HK261.
+
+\subsection{\textbf{Team Task Assignment}}
+Bảng~\ref{tab:task-assignment} tổng hợp trách nhiệm chính về mã nguồn, kiểm thử và viết báo cáo của từng thành viên.
+
+\begin{table}[htbp]
+\centering
+\caption{Phân công nhiệm vụ các thành viên trong nhóm.}
+\label{tab:task-assignment}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.0cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Thành viên (MSSV)} & \textbf{Nhiệm vụ chính (Mã nguồn \& Báo cáo)} \\
+\midrule
+Nguyễn Hữu Cầu (2352129) \emph{(Nhóm trưởng)} &
+  Thiết kế 12 lược đồ Pydantic~v2 (\texttt{schema.py}), lớp \texttt{LLMClient} đa nhà cung cấp, bộ điều phối lõi (\texttt{budget.py}, \texttt{store.py}, \texttt{selection\_strategy.py}, \texttt{iteration\_manager.py}, \texttt{src/main.py}), ba cổng Co-pilot và 16 unit tests. Viết Chương~1, Chương~3, Chương~4 (4.1, 4.2, 4.5.3), Chương~6, Abstract, Phụ lục~A--B và chạy kiểm chứng đối sánh đợt~2. \\
+Nguyễn Chí Nhân (2312430) &
+  Khảo sát tổng quan 3 hệ thống nghiên cứu tự động; xây dựng 2 bài toán chuẩn (\texttt{f\_mnist}, \texttt{toy\_diffusion}, \texttt{output\_contract.py}, cache dùng chung \texttt{data\_dir.py}), \texttt{SandboxRunner}, \texttt{ExperimentAgent} (tự sửa lỗi $K \le 3$) và 10 unit tests; chạy thực nghiệm đợt~1 và cứng hóa xử lý lỗi \texttt{429}/\texttt{503}. Viết Chương~2, Chương~3 (3.1.5), Chương~4 (4.3.2, 4.4, 4.5.2) và Chương~5 (5.2, 5.3, 5.4). \\
+Phan Trần Quốc Tuấn (2353273) &
+  Hiện thực các tác tử suy luận và đánh giá gồm \texttt{Planner}, \texttt{IdeaGenerator} (tự đọc ngữ cảnh $B_0$ và AST \texttt{train.py}), \texttt{NoveltyChecker}, \texttt{ArxivSearch}, nâng cấp \texttt{ReviewAgent} (nhận \texttt{diff\_patch} và cưỡng chế $\Delta \le 0$) cùng 47 unit tests. Viết Chương~4 (4.3.1, 4.3.3, 4.5.1) và Chương~5 (5.1). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{\textbf{Project Timeline}}
+Bảng~\ref{tab:project-timeline} ghi nhận các mốc tiến độ chính từ giai đoạn khảo sát giữa kỳ đến hoàn thiện bản báo cáo cuối kỳ.
+
+\begin{table}[htbp]
+\centering
+\caption{Tiến độ thực hiện Đồ án Chuyên ngành (HK261).}
+\label{tab:project-timeline}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm}
+                             >{\raggedright\arraybackslash}p{4.0cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Thời gian} & \textbf{Giai đoạn} & \textbf{Kết quả đạt được} \\
+\midrule
+Tháng 10/2026 & Khảo sát \& Báo cáo giữa kỳ & Hoàn thành khảo sát 3 hệ thống nền tảng, báo cáo giữa kỳ và slide trình bày định hướng vòng lặp nghiên cứu. \\
+14/11 -- 25/11/2026 & Thiết kế \& Hiện thực mô-đun & Chốt bài toán 4 vs. 8+ tham số, hoàn thành \texttt{schema.py}, \texttt{client.py}, 2 benchmark baselines, các tác tử suy luận/thực thi và 42 unit tests ban đầu. \\
+26/11 -- 29/11/2026 & Ghép luồng End-to-End \& Draft & Hoàn thiện bộ điều phối, \texttt{ReviewAgent}, chạy thực nghiệm chẩn đoán đợt~1 trên cả 2 benchmark và hoàn thiện bản thảo Chương~1--6. \\
+30/11 -- 01/12/2026 & Vá lỗi tích hợp \& Kiểm chứng đợt~2 & Rà soát phản biện nội bộ, vá toàn bộ lỗi ($B_0$, Markov-1, $\Delta > 0$ cho $M_t$, khóa điểm \texttt{ReviewAgent}, đồng bộ \texttt{Budget}, cache dữ liệu, 3 cổng Co-pilot), đạt 73/73 tests, chạy kiểm chứng 4 kịch bản Auto/Co-pilot và tái lập 100\% ở \texttt{seed = 0}. \\
+02/12 -- 06/12/2026 & Hoàn thiện \& Nộp Hội đồng & Rà soát cuối cùng, biên dịch PDF chuẩn HCMUT và nộp bản chính thức cho Hội đồng ĐACN. \\
+\bottomrule
+\end{tabularx}
+\end{table}

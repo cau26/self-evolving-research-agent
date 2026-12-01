@@ -74,22 +74,32 @@ Bộ điều phối vòng lặp được hiện thực qua bốn thành phần t
 \begin{algorithmic}[1]
 \Require Yêu cầu $q$, ngân sách $B$, số vòng tối đa $T_{\max}$, chế độ \texttt{loop\_mode}
 \Ensure Danh sách bản ghi \texttt{IterationRecord} đã lưu
-\State $G \gets \textsc{Planner.Run}(q)$ \Comment{Neo mục tiêu bất biến}
+\State $G \gets \textsc{EnrichWithBaseline}(\textsc{Planner.Run}(q))$ \Comment{Nạp mốc gốc $B_0$ và chiều đo}
 \State $M \gets \textsc{CumulativeMemory}()$
 \For{$t \gets 1$ \textbf{to} $T_{\max}$}
   \If{\textbf{not} $B.\textsc{CanContinue}()$} \textbf{break} \EndIf
-  \State $G_t \gets (\texttt{loop\_mode} = \texttt{proposed}) \;?\; \textsc{AttachMemory}(G, M) : G$
-  \State $\mathcal{I}_t \gets \textsc{IdeaGenerator.Run}(G_t)$
+  \If{$\texttt{loop\_mode} = \texttt{proposed}$}
+    \State $G_t \gets \textsc{AttachMemory}(G, M, \text{steering\_notes})$
+  \ElsIf{$t \ge 2$}
+    \State $G_t \gets \textsc{AttachLastIteration}(G, I_{t-1}^*, E_{t-1}, R_{t-1}, \Delta_{t-1})$
+  \Else
+    \State $G_t \gets G$
+  \EndIf
+  \State $\mathcal{I}_t \gets \textsc{AssignLineage}(\textsc{IdeaGenerator.Run}(G_t), t, I_{t-1}^*)$
   \State $\mathcal{L}_t \gets [\textsc{NoveltyChecker.Run}(i, \text{history}) \;\textbf{for}\; i \in \mathcal{I}_t]$
   \If{\textbf{not} \texttt{auto\_approve} \textbf{and not} \textsc{Gate1Approve}($\mathcal{I}_t, \mathcal{L}_t$)}
     \State \textsc{Store.Save}(\texttt{IterationRecord} bỏ qua); \textbf{continue}
   \EndIf
   \State $I_t^* \gets \textsc{SelectionStrategy.Select}(\mathcal{I}_t, \mathcal{L}_t, \text{reviews})$
   \If{$I_t^* = \texttt{null}$ \textbf{or not} $B.\textsc{CanContinue}()$} \textbf{break} \EndIf
-  \State $E_t \gets \textsc{ExperimentAgent.Run}(I_t^*, \text{source\_path}, \text{work\_dir})$
+  \State $E_t \gets \textsc{ExperimentAgent.Run}(I_t^*, \text{source\_path}, \text{work\_dir})$; $\Delta_t \gets \textsc{ComputeDelta}(E_t, G)$
+  \If{\textbf{not} \texttt{auto\_approve} \textbf{and not} \textsc{Gate2Approve}($E_t, \Delta_t$)}
+    \State \textsc{Store.Save}(\texttt{IterationRecord} dừng tại Gate~2); \textbf{continue}
+  \EndIf
   \State $R_t \gets \textsc{ReviewAgent.Run}(E_t, I_t^*, G)$
-  \If{$\texttt{loop\_mode} = \texttt{proposed}$} \textsc{UpdateMemory}($M, I_t^*, E_t, R_t$) \EndIf
-  \State \textsc{Store.Save}(\texttt{IterationRecord} vòng $t$)
+  \If{\textbf{not} \texttt{auto\_approve}} \textsc{Gate3Approve}($R_t, \Delta_t$) \EndIf
+  \If{$\texttt{loop\_mode} = \texttt{proposed}$} \textsc{UpdateMemory}($M, I_t^*, E_t, R_t, \Delta_t$) \EndIf
+  \State $B.\textsc{SyncLLMCalls}(\texttt{call\_count})$; \textsc{Store.Save}(\texttt{IterationRecord} vòng $t$)
 \EndFor
 \end{algorithmic}
 \end{algorithm}
@@ -276,10 +286,10 @@ Mục~\ref{sec:gap}.
 Mã gốc của bài toán chuẩn không bao giờ bị ghi đè. Mỗi ý tưởng có thư mục chạy
 riêng, mặc định là \texttt{runs/experiments/<idea\_id>/}. Sau mỗi lần chạy, tác
 tử tính bản khác biệt (unified diff) giữa mã gốc và mã đã sửa để lưu vào
-\texttt{diff\_patch} của \texttt{ExperimentResult}. Review Agent hiện không
-nhận trường này trong dữ liệu đầu vào, và cổng kiểm soát thứ hai chưa nằm
-trong vòng lặp đang chạy. Diff được giữ lại trong \texttt{IterationRecord}
-để người đọc kiểm lại sau khi chạy xong.
+\texttt{diff\_patch} của \texttt{ExperimentResult}. Bản khác biệt này được hiển
+thị trực tiếp cho người duyệt ở cổng kiểm soát thứ hai (\texttt{gate\_2\_experiment})
+khi bật chế độ Co-pilot, được chuyển vào \texttt{ReviewAgent} để đối chiếu tính
+hợp lệ của can thiệp, và được lưu bền vững trong \texttt{IterationRecord}.
 
 \paragraph{Thực thi trong Sandbox Runner}
 
@@ -369,8 +379,8 @@ Sandbox Runner dùng tiến trình riêng và giới hạn thời gian, nhưng c
 một môi trường cách ly hoàn chỉnh. Chương trình do LLM sinh ra vẫn dùng chung
 trình thông dịch Python, thư viện và quyền truy cập tệp, mạng của máy chạy.
 Với phạm vi đồ án chuyên ngành, nhóm chấp nhận rủi ro này vì mã chỉ chạy trên
-máy cá nhân. Cổng kiểm soát thứ nhất có trong vòng lặp khi bật chế độ tương tác;
-hai lần chạy ở Mục~\ref{sec:e2e-results} không bật chế độ này. Việc chuyển sang container
+máy cá nhân. Cả ba cổng kiểm soát Co-pilot (Gate~1--3) đều khả dụng khi bật cờ
+\texttt{--interactive}, như đã kiểm chứng ở Mục~\ref{sec:e2e-results}. Việc chuyển sang container
 (chẳng hạn Docker) có giới hạn tài nguyên và tắt mạng được để lại cho giai đoạn
 sau. Ngoài ra, giới hạn sửa lỗi hiện đếm theo số lần chạy chứ chưa theo số
 token, nên chưa phản ánh trực tiếp chi phí gọi LLM.
@@ -638,7 +648,7 @@ Hình vẽ & \texttt{loss\_curve.png}, \texttt{samples.png} & \texttt{loss\_curv
 \label{sec:test-reasoning}
 % Phụ trách: Tuấn
 
-Nhóm tác tử suy luận và truy xuất có 37 kiểm thử sử dụng \texttt{unittest}.
+Nhóm tác tử suy luận và truy xuất có 40 kiểm thử sử dụng \texttt{unittest}.
 Các phản hồi LLM và arXiv được giả lập để kết quả không phụ thuộc vào khóa
 API, trạng thái mạng hoặc độ ngẫu nhiên của mô hình. Một số kiểm thử sử dụng
 \texttt{LLMClient} và lớp bọc arXiv thật nhưng thay phản hồi dịch vụ bằng dữ
@@ -695,37 +705,37 @@ Bảng~\ref{tab:unit-tests-experiment} mô tả từng kiểm thử.
 \label{tab:unit-tests-experiment}
 \small
 \setstretch{1.1}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{6.1cm}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{6.5cm}
                              >{\raggedright\arraybackslash}X}
 \toprule
 \textbf{Kiểm thử} & \textbf{Điều được kiểm tra} \\
 \midrule
-\texttt{\footnotesize test\_success\_reads\_nested\_metrics}
+\texttt{\scriptsize test\_success\_reads\_nested\_metrics}
   & Đọc đúng số đo trong đối tượng \texttt{metrics}, bỏ trường không phải số đo,
     thu được hình vẽ và nhật ký \\
-\texttt{\footnotesize test\_runtime\_error\_is\_captured}
+\texttt{\scriptsize test\_runtime\_error\_is\_captured}
   & Chương trình lỗi trả về \texttt{success = false}; tệp kết quả cũ trong thư
     mục không bị tính \\
-\texttt{\footnotesize test\_timeout\_does\_not\_raise}
+\texttt{\scriptsize test\_timeout\_does\_not\_raise}
   & Chương trình chạy quá 1 giây bị dừng và trả về lỗi \texttt{TimeoutExpired}
     thay vì ném ngoại lệ \\
-\texttt{\footnotesize test\_repairs\_once\_using\_mock\_idea}
+\texttt{\scriptsize test\_repairs\_once\_using\_mock\_idea}
   & Bản mã đầu lỗi, nhật ký lỗi được đưa lại cho LLM, bản sửa chạy được, số
     đo đúng giá trị mong đợi và nhật ký cuối vẫn còn lỗi của lượt đầu \\
-\texttt{\footnotesize test\_stops\_after\_three\_repairs}
+\texttt{\scriptsize test\_stops\_after\_three\_repairs}
   & LLM luôn trả mã lỗi; tác tử dừng sau đúng bốn lần chạy và nhật ký cuối còn
     mốc lỗi của lượt 1 và lượt 3 \\
-\texttt{\footnotesize test\_keeps\_primary\_objective\_from\_metrics\_json}
+\texttt{\scriptsize test\_keeps\_primary\_objective\_from\_metrics\_json}
   & Giữ \texttt{primary\_metric}, \texttt{primary\_goal} và
     \texttt{primary\_value}; không đưa các trường này vào từ điển \texttt{metrics} \\
-\texttt{\footnotesize test\_primary\_value\_falls\_back\_to\_named\_metric}
+\texttt{\scriptsize test\_primary\_value\_falls\_back\_to\_named\_metric}
   & Khi thiếu \texttt{primary\_value}, lấy giá trị từ số đo cùng tên;
     \texttt{primary\_goal} không hợp lệ thì bỏ \\
-\texttt{\footnotesize test\_child\_uses\_shared\_fmnist\_cache}
+\texttt{\scriptsize test\_child\_uses\_shared\_fmnist\_cache}
   & Tiến trình con nhận \texttt{FMNIST\_DATA\_DIR} trỏ tới cache chung \\
-\texttt{\footnotesize test\_env\_overrides\_script\_location}
+\texttt{\scriptsize test\_env\_overrides\_script\_location}
   & \texttt{FMNIST\_DATA\_DIR} được ưu tiên hơn vị trí của tệp đang chạy \\
-\texttt{\footnotesize test\_walks\_up\_to\_benchmark\_cache\_for\_a\_copied\_script}
+\texttt{\scriptsize test\_walks\_up\_to\_benchmark\_cache\_for\_a\_copied\_script}
   & Bản sao trong \texttt{runs/} vẫn tìm được \texttt{benchmarks/f\_mnist/data} \\
 \bottomrule
 \end{tabularx}
@@ -773,4 +783,4 @@ Bảng~\ref{tab:test-summary-all} tổng hợp kết quả chạy toàn bộ b�
 \end{tabularx}
 \end{table}
 
-Toàn bộ 73/73~kiểm thử đều đạt (tổng thời gian chạy khoảng 4.9~giây), xác nhận tính đúng đắn về mặt logic, hợp đồng dữ liệu và khả năng chịu lỗi của toàn bộ hệ thống trước khi chạy thực nghiệm với API thật.
+Toàn bộ 73/73~kiểm thử đều đạt (tổng thời gian chạy dưới 5~giây), xác nhận tính đúng đắn về mặt logic, hợp đồng dữ liệu và khả năng chịu lỗi của toàn bộ hệ thống trước khi chạy thực nghiệm với API thật.
