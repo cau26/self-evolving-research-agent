@@ -11,3 +11,12 @@ langchain-google-genai>=2.0.0
 
 # arXiv search used by the phase-1 Novelty Checker (abstracts only).
 arxiv>=2.1,<3.0
+
+# Benchmarks (Toy Diffusion 2D & Reduced Fashion-MNIST)
+numpy>=1.26
+matplotlib>=3.8
+torch>=2.1
+torchvision>=0.16
+
+# Testing
+pytest>=8.0

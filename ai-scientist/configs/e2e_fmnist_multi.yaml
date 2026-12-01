@@ -1,0 +1,15 @@
+# Multi-idea proposed run on reduced Fashion-MNIST.
+# Uses ideas_per_iteration=3 (default design) so SelectionStrategy can actively
+# filter is_novel=False candidates when novel candidates are available.
+project_name: research-agent-loop
+run_dir: runs/eval_multi_fmnist_3
+template_dir: benchmarks/f_mnist
+loop_mode: proposed
+max_iterations: 3
+ideas_per_iteration: 3
+selection_strategy: novelty_first
+budget:
+  max_llm_calls: 60
+  max_experiments: 10
+sandbox:
+  timeout_seconds: 120

@@ -12,7 +12,7 @@ import yaml
 from dotenv import load_dotenv
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -202,21 +202,39 @@ class LLMClient:
 
     def _invoke(self, runnable: Any, messages: list[BaseMessage]) -> Any:
         """Invoke a chat model, waiting out short Gemini rate limits and 503 spikes."""
+        rate_limit_types: list[type[BaseException]] = []
+        api_error_types: list[type[BaseException]] = []
         try:
             from langchain_google_genai.chat_models import (
                 GoogleAPIError,
                 GoogleRateLimitError,
             )
+
+            rate_limit_types.append(GoogleRateLimitError)
+            api_error_types.append(GoogleAPIError)
         except ImportError:
-            GoogleAPIError = ()  # type: ignore[misc, assignment]
-            GoogleRateLimitError = ()  # type: ignore[misc, assignment]
+            pass
+        try:
+            from google.api_core.exceptions import (
+                ResourceExhausted,
+                ServiceUnavailable,
+                TooManyRequests,
+            )
+
+            rate_limit_types.extend([TooManyRequests, ResourceExhausted])
+            api_error_types.append(ServiceUnavailable)
+        except ImportError:
+            pass
+
+        rate_limit_errors = tuple(rate_limit_types)
+        api_errors = tuple(api_error_types)
 
         waits = 0
         while True:
             self.call_count += 1
             try:
                 return runnable.invoke(messages)
-            except GoogleRateLimitError as exc:
+            except rate_limit_errors as exc:
                 delay = _rate_limit_delay_seconds(exc)
                 if (
                     delay is None
@@ -225,8 +243,8 @@ class LLMClient:
                 ):
                     raise
                 waits += 1
-                time.sleep(delay + 1)
-            except GoogleAPIError as exc:
+                time.sleep(delay + 2)
+            except api_errors as exc:
                 overloaded = "503" in str(exc) or "UNAVAILABLE" in str(exc)
                 if not overloaded or waits >= _RATE_LIMIT_EXTRA_WAITS:
                     raise
@@ -270,7 +288,10 @@ class LLMClient:
         )
         structured_llm = chat_model.with_structured_output(schema_cls)
         messages = self._build_messages(prompt, system_prompt)
-        result = self._invoke(structured_llm, messages)
+        try:
+            result = self._invoke(structured_llm, messages)
+        except ValidationError:
+            result = None
         if result is None:
             try:
                 json_llm = chat_model.with_structured_output(
