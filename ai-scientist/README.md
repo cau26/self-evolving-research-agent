@@ -5,9 +5,7 @@ Python 3.11 trở lên.
 
 ## Trạng thái hiện tại
 
-Đã có cấu trúc thư mục, schema Pydantic v2 (`src/core/schema.py`), LLM client dùng LangChain (`src/llm/client.py`), bộ 3 agent tư duy (`Planner`, `IdeaGenerator`, `NoveltyChecker` + `arxiv_search.py`), bộ thực thi (`ExperimentAgent`, `SandboxRunner`), và 2 benchmark chạy thật (`benchmarks/f_mnist/`, `benchmarks/toy_diffusion/`). Toàn bộ **42 unit tests** trong `tests/` đều pass.
-
-Các thành phần đang hoàn thiện tiếp cho vòng lặp End-to-End: `ReviewAgent`, `Store`, `SelectionStrategy`, `IterationManager`, `Budget`, và `src/main.py`.
+Đã hoàn thiện toàn bộ luồng End-to-End cho cả chế độ `baseline` (4 tham số, phản hồi Markov bậc 1) và `proposed` (bật bộ nhớ tích lũy `CumulativeMemory` cưỡng chế $\Delta > 0$ cùng 3 cổng Co-pilot Gates 1--3): schema Pydantic v2 (`src/core/schema.py`), LLM client đa nhà cung cấp (`src/llm/client.py`), 5 tác tử (`Planner`, `IdeaGenerator`, `NoveltyChecker`, `ExperimentAgent`, `ReviewAgent`), bộ điều phối (`Budget`, `Store`, `SelectionStrategy`, `IterationManager`, `src/main.py`), và 2 benchmark chạy thật (`benchmarks/f_mnist/`, `benchmarks/toy_diffusion/`). Toàn bộ **73 unit tests** trong `tests/` đều pass.
 
 ## Cấu trúc
 
@@ -28,20 +26,20 @@ ai-scientist/
 │   │   ├── idea_generator.py    # [DONE - M1] Sinh ý tưởng It (ResearchIdea)
 │   │   ├── novelty_checker.py   # [DONE] Kiểm tra tính mới Lt (arXiv)
 │   │   ├── experiment_agent.py  # [DONE] Sửa code & tự debug <= 3 lần
-│   │   └── review_agent.py      # [TODO] Phản biện Rt & chẩn đoán lỗi Dt
+│   │   └── review_agent.py      # [DONE] Phản biện Rt (khóa điểm khi delta <= 0)
 │   ├── core/
 │   │   ├── schema.py            # [DONE] Pydantic v2 Data Contracts
-│   │   ├── store.py             # [TODO] Lưu/đọc TreeNode & IterationRecord
-│   │   ├── selection_strategy.py# [TODO] Chính sách chọn nút & toán tử Ot
-│   │   ├── iteration_manager.py # [TODO] Điều phối vòng lặp & bộ nhớ Mt
-│   │   └── budget.py            # [TODO] Theo dõi ngân sách Bt
+│   │   ├── store.py             # [DONE] Lưu/đọc TreeNode & IterationRecord
+│   │   ├── selection_strategy.py# [DONE] Chọn ý tưởng (novelty_first / highest_score)
+│   │   ├── iteration_manager.py # [DONE] Điều phối vòng lặp, nạp B0 & bộ nhớ Mt
+│   │   └── budget.py            # [DONE] Đồng bộ ngân sách với LLMClient.call_count
 │   ├── execution/
 │   │   ├── arxiv_search.py      # [DONE] Tìm tối đa 3 abstract arXiv (30s timeout)
-│   │   └── sandbox_runner.py    # [DONE] Chạy code cô lập, kiểm tra metrics.json
+│   │   └── sandbox_runner.py    # [DONE] Chạy code cô lập, giữ primary_goal & cache
 │   ├── llm/
-│   │   └── client.py            # [DONE] LangChain wrapper (Gemini / OpenAI-compatible)
-│   └── main.py                  # [TODO] Entry point End-to-End & Co-pilot Gates
-├── tests/                       # 42 unit tests (unittest)
+│   │   └── client.py            # [DONE] LangChain wrapper (REST, json_mode, 429/503)
+│   └── main.py                  # [DONE] Entry point End-to-End & Co-pilot Gates 1--3
+├── tests/                       # 73 unit tests (unittest)
 ├── runs/                        # Logs, artifacts và lịch sử chạy thực nghiệm
 ├── requirements.txt
 ├── .env.example

@@ -271,6 +271,15 @@ class LLMClient:
         structured_llm = chat_model.with_structured_output(schema_cls)
         messages = self._build_messages(prompt, system_prompt)
         result = self._invoke(structured_llm, messages)
+        if result is None:
+            try:
+                json_llm = chat_model.with_structured_output(
+                    schema_cls, method="json_mode"
+                )
+            except (TypeError, ValueError):
+                json_llm = None
+            if json_llm is not None:
+                result = self._invoke(json_llm, messages)
         if isinstance(result, schema_cls):
             return result
         return schema_cls.model_validate(result)

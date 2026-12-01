@@ -36,7 +36,7 @@
   & Nguyễn Chí Nhân & 2312430 \\
   & Phan Trần Quốc Tuấn & 2353273 \\
 }
-\reporttime{November 2026}
+\reporttime{December 2026}
 
 \setlength{\emergencystretch}{3em}
 \AtBeginDocument{\counterwithin{lstlisting}{section}}
@@ -51,11 +51,7 @@
 
 \section*{Abstract}
 \addcontentsline{toc}{section}{Abstract}
-% TODO [Cầu]: Write concise 150-250 word abstract summarizing:
-% (1) Problem: Single-pass / fixed-hypothesis AI research agents suffer from domino drift.
-% (2) Approach: Survey of 3 SOTA systems + Proposed 8-param self-evolving loop (I, L, E, R, M, G, D, O, [B]).
-% (3) Scope: Local MVP implementation (Baseline pipeline on Fashion-MNIST & Toy Diffusion 2D) + Graduation Thesis roadmap to Cloud.
-\textit{[TODO: Abstract placeholder -- to be completed after finalizing Chapters 1--5.]}
+Khám phá khoa học vốn là một quá trình lặp dựa trên bằng chứng, nhưng phần lớn các hệ thống tác tử AI nghiên cứu tự động hiện nay vẫn vận hành theo quy trình một lượt hoặc chỉ tối ưu mã nguồn trên một giả thuyết cố định. Khi cập nhật ý tưởng bằng vòng lặp ngắn hạn không có trí nhớ dài hạn và chẩn đoán nguyên nhân, hệ thống dễ rơi vào hiệu ứng domino, lặp lại hướng thất bại và chịu ảnh hưởng từ xu hướng đánh giá quá lạc quan của Mô hình Ngôn ngữ Lớn (LLM). Trong Đồ án Chuyên ngành này, nhóm khảo sát ba hệ thống tiêu biểu (\textit{The AI Scientist}, \textit{Agent Laboratory}, \textit{The AI Scientist-v2}), hình thức hóa bài toán đối sánh giữa vòng lặp cơ sở bốn tham số và vòng lặp tự tiến hóa mở rộng tám tham số, đồng thời thiết kế và hiện thực một hệ thống đa tác tử mô-đun trên nền tảng LangChain và Pydantic~v2 (gồm năm tác tử chuyên trách, lớp gọi LLM đa nhà cung cấp, môi trường thực thi sandbox, bộ nhớ tích lũy và ba điểm kiểm soát Co-pilot). Hệ thống đạt 73/73 kiểm thử tự động ngoại tuyến và được kiểm chứng End-to-End qua bốn lần chạy ba vòng lặp (Auto \texttt{baseline} và Co-pilot \texttt{proposed}) trên hai bài toán chuẩn \texttt{Fashion-MNIST thu gọn} và \texttt{Toy Diffusion 2D} (12/12 thí nghiệm hợp lệ, cải thiện độ chính xác từ 0.688 lên 0.808 và giảm phân kỳ KL từ 1.387 xuống 1.138, tái lập khớp tuyệt đối 100\% ở \texttt{seed = 0}). Các kết quả này xác minh tính khả thi về mặt cơ chế của kiến trúc đề xuất và tạo nền tảng trực tiếp cho thực nghiệm đối sánh quy mô lớn trên hạ tầng Docker/Cloud GPU ở Đồ án Tốt nghiệp.
 
 % ----------------------------------------------------------------------
 % TABLE OF CONTENTS / FIGURES / TABLES

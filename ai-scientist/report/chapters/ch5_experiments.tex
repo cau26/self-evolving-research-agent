@@ -2,6 +2,8 @@
 \label{sec:experiments}
 % Owners: Tuấn/Cầu (5.1), Nhân (5.2, 5.3, 5.4)
 
+\textit{Chương này trình bày thiết lập thực nghiệm và kết quả đánh giá hệ thống trên hai bài toán chuẩn PyTorch. Mục~5.1 mô tả cấu hình mô hình ngôn ngữ, quy tắc lời nhắc và giới hạn thực thi. Mục~5.2 báo cáo số đo mốc gốc của hai bài toán chuẩn và quy ước chuẩn hóa mức cải thiện $\Delta$. Mục~5.3 trình bày chi tiết bốn lần chạy kiểm chứng End-to-End (Auto \texttt{baseline} và Co-pilot \texttt{proposed}) kèm xác minh chế độ Co-pilot (Gate~1--3) và kiểm chứng tái lập độc lập. Cuối cùng, Mục~5.4 thảo luận thẳng thắn các giới hạn hiện tại trong phạm vi ĐACN.}
+
 \subsection{\textbf{Experimental Setup}}
 \label{sec:experimental-setup}
 % Phụ trách: Tuấn; thông tin máy chạy benchmark được trình bày ở Mục 5.2.
@@ -9,7 +11,7 @@
 Bản báo cáo phân biệt ba mức đánh giá: chạy độc lập mã mốc gốc, kiểm thử
 logic và tích hợp bằng dữ liệu giả lập, và chạy vòng nghiên cứu có gọi LLM
 cùng arXiv thực tế. Mục~\ref{sec:baseline-results} trình bày mức thứ nhất;
-Mục~\ref{sec:testing} trình bày mức thứ hai. Mức thứ ba là lần chạy ở
+Mục~\ref{sec:testing} trình bày mức thứ hai. Mức thứ ba là bốn lần chạy ở
 Mục~\ref{sec:e2e-results}. Sáu thước đo gắn với Mục tiêu~1, 2 và~3 ở
 Mục~\ref{sec:evaluation} là $\Delta$ metric, Experiment Success Rate, Novelty
 provenance, Reproducibility, Cost/API calls và Wall-clock time.
@@ -21,10 +23,10 @@ Các tác tử sử dụng \texttt{LLMClient} với cấu hình tại
 ghi đè khi gọi, cấu hình của tác tử kế thừa cấu hình chung, biến môi trường
 \texttt{LLM\_MODEL}, rồi giá trị mặc định trong mã nguồn. Hiện các trường
 provider và model trong tệp YAML để mặc định kế thừa (\texttt{null}). Chuỗi mặc định trong client
-là \texttt{gemini-3.8-flash}. Hai lần chạy ở Mục~\ref{sec:e2e-results} không dùng
+là \texttt{gemini-3.8-flash}. Bốn lần chạy ở Mục~\ref{sec:e2e-results} không dùng
 chuỗi mặc định đó: biến \texttt{LLM\_MODEL} được đặt thành
-\texttt{gemini-flash-lite-latest}, vì hạn mức ngày của \texttt{gemini-3.8-flash}
-đã hết trước khi đo.
+\texttt{gemini-flash-lite-latest}, vì hạn mức ngày miễn phí (20 lời gọi/ngày)
+của \texttt{gemini-3.8-flash} đã hết trước khi đo.
 
 Lời nhắc của mỗi tác tử nằm trong module tương ứng để có thể đối chiếu với
 phiên bản mã nguồn. Planner yêu cầu không bịa số đo mốc gốc; Idea Generator
@@ -204,10 +206,12 @@ chính $m$ của ý tưởng và $m_0$ của mốc gốc,
   \label{eq:delta}
 \end{equation}
 Chiều của $\Delta$ lấy từ \texttt{primary\_goal} trong \texttt{metrics.json} của
-mã mốc gốc. Sandbox chỉ đưa các số nằm trong khóa \texttt{metrics} vào
-\texttt{ExperimentResult}, nên \texttt{primary\_goal} và \texttt{primary\_value}
-không tới Review Agent. $\Delta$ trong Mục~\ref{sec:e2e-results} được tính khi
-viết báo cáo, từ $m$ và $m_0$ của Bảng~\ref{tab:baseline-metrics}.
+mã mốc gốc. \texttt{SandboxRunner} giữ nguyên các trường
+\texttt{primary\_metric}, \texttt{primary\_goal} và \texttt{primary\_value} trên
+\texttt{ExperimentResult}; đồng thời \texttt{IterationManager} tự động nạp mốc
+gốc $B_0$ từ \path{baseline_out/metrics.json} trước vòng~1 để
+\texttt{ReviewAgent} và \texttt{CumulativeMemory} tính $\Delta$ tự động theo
+\eqref{eq:delta} từ các giá trị chưa làm tròn trong \texttt{metrics.json}.
 
 \subsubsection{Limitations of Baseline Results}
 
@@ -222,234 +226,251 @@ mỗi ảnh đoán đúng hay sai làm độ chính xác thay đổi 0.002.
 \subsection{\textbf{End-to-End Loop Execution and Preliminary Findings}}
 \label{sec:e2e-results}
 
-Hai lần chạy được báo cáo thực hiện ngày 29/11/2026 từ thư mục \texttt{ai-scientist},
-cùng chế độ \texttt{baseline}, ba vòng, một ý tưởng mỗi vòng. Mô hình là
-\texttt{gemini-flash-lite-latest}, ghi trong \texttt{LLM\_MODEL}. Hạn mức miễn
-phí của \texttt{gemini-3.8-flash} là 20 lời gọi \texttt{generateContent} mỗi
-ngày; một lần chạy trước đó với ba ý tưởng mỗi vòng đã chạm trần này ở bước
-kiểm tra tính mới, trước khi có thí nghiệm. Một ý tưởng mỗi vòng giữ lần chạy
-đo được bên trong hạn mức của mô hình lite. Dịch vụ, khi báo giới hạn theo
-phút, xác định bí danh lite là \texttt{gemini-3.5-flash-lite} với trần 15 lời
-gọi mỗi phút. Cả hai lần đều không bật chế độ tương tác, nên cổng kiểm soát
-không dừng vòng lặp.
+Bốn lần chạy End-to-End được thực hiện ngày 01/12/2026 từ thư mục
+\texttt{ai-scientist} trên cùng mô hình \texttt{gemini-flash-lite-latest} (ghi
+qua biến môi trường \texttt{LLM\_MODEL}, do hạn mức miễn phí 20 lời gọi/ngày của
+\texttt{gemini-3.8-flash} đã hết), cùng hạt giống \texttt{seed = 0},
+\texttt{max\_iterations = 3} và \texttt{ideas\_per\_iteration = 1}. Với mỗi bài
+toán chuẩn, nhóm chạy hai chế độ để kiểm chứng cơ chế:
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+    \item \textbf{Auto (\texttt{baseline}):} Vòng lặp cơ sở có phản hồi Markov
+    bậc~1, không dùng bộ nhớ tích lũy $M_t$, không bật cờ \texttt{--interactive}.
+    \item \textbf{Co-pilot (\texttt{proposed}):} Vòng lặp sử dụng bộ nhớ tích
+    lũy $M_t$ cưỡng chế $\Delta > 0$ kèm bật chế độ tương tác
+    \texttt{--interactive} cho đủ ba cổng kiểm soát (Gate~1--3). Phần mở rộng
+    đầy đủ 8+ tham số (\texttt{CausalDiagnosis} $D_t$,
+    \texttt{EvolutionOperator} $\mathcal{O}_t$, hạch toán chi phí USD $B_t$)
+    chưa được chạy End-to-End trong ĐACN và được phân tách rõ cho ĐATN.
+\end{itemize}
+Toàn bộ vết thực thi (\texttt{iteration\_001..003.json}, mã nguồn
+\texttt{train.py}, \texttt{diff\_patch} và \path{baseline_out/metrics.json})
+được lưu tách biệt tại \path{runs/eval_auto_fmnist_3/},
+\path{runs/eval_copilot_fmnist_3/}, \path{runs/eval_auto_toy_3/} và
+\path{runs/eval_copilot_toy_3/}. Bảng~\ref{tab:e2e-summary} tổng hợp kết
+quả toàn cục của cả bốn lần chạy.
+
+\begin{table}[htbp]
+\centering
+\caption{Tổng hợp bốn lần chạy kiểm chứng End-to-End (01/12/2026, hạt giống 0,
+\texttt{gemini-flash-lite-latest}, \texttt{ideas\_per\_iteration = 1}). Giá trị
+$\Delta$ tính từ số đo chưa làm tròn trong \texttt{metrics.json}.}
+\label{tab:e2e-summary}
+\footnotesize
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.9cm}
+                             >{\raggedright\arraybackslash}p{2.4cm}
+                             c c c c c r}
+\toprule
+\textbf{Bài toán} & \textbf{Chế độ} & \textbf{V1 ($\Delta$)} &
+\textbf{V2 ($\Delta$)} & \textbf{V3 ($\Delta$)} & \textbf{Tốt nhất} &
+\textbf{ESR} & \textbf{Calls} \\
+\midrule
+Fashion-MNIST ($m_0=0.688\uparrow$) & Auto (\texttt{baseline})
+  & $+0.068$ & $+0.104$ & $+0.118$ & 0.806 & 3/3 & 20 \\
+Fashion-MNIST ($m_0=0.688\uparrow$) & Co-pilot (\texttt{proposed})
+  & $+0.068$ & $+0.104$ & $+0.120$ & \textbf{0.808} & 3/3 & 19 \\
+Toy Diffusion ($m_0=1.387\downarrow$) & Auto (\texttt{baseline})
+  & $+0.072$ & $-0.139$ & $+0.072$ & 1.314 & 3/3 & 17 \\
+Toy Diffusion ($m_0=1.387\downarrow$) & Co-pilot (\texttt{proposed})
+  & $+0.072$ & $+0.249$ & $-0.021$ & \textbf{1.138} & 3/3 & 19 \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \subsubsection{Reduced Fashion-MNIST}
 
-Yêu cầu đưa vào vòng lặp là nâng \texttt{test\_accuracy} so với mốc gốc hạt
-giống 0 và giữ mỗi lần chạy sandbox trong 120 giây. Lệnh là:
+Yêu cầu đưa vào hệ thống là nâng \texttt{test\_accuracy} vượt mốc gốc
+$m_0 = 0.688$ (chiều \texttt{maximize}) trong giới hạn thời gian sandbox 120
+giây:
 \begin{lstlisting}
-python -m src.main --config configs/e2e_fmnist_baseline.yaml --request "Improve the reduced Fashion-MNIST classifier so test accuracy rises above the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3 --run-dir runs/e2e_fmnist_baseline
+python -m src.main --config configs/e2e_fmnist_baseline.yaml --request "Improve the reduced Fashion-MNIST classifier so test accuracy rises above the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3 --run-dir runs/eval_auto_fmnist_3
+python -m src.main --config configs/e2e_fmnist_baseline.yaml --request "Improve the reduced Fashion-MNIST classifier so test accuracy rises above the seed-0 baseline while staying inside the sandbox time limit." --loop-mode proposed --interactive --max-iterations 3 --run-dir runs/eval_copilot_fmnist_3
 \end{lstlisting}
-Neo so sánh là $m_0 = 0.688$ ở Bảng~\ref{tab:baseline-metrics}, chiều
-\texttt{maximize}. Cả ba vòng đều ghi \texttt{metrics.json} với
-\texttt{success=true}, hạt giống 0, và \texttt{primary\_metric} là
-\texttt{test\_accuracy}. $\Delta$ tính theo \eqref{eq:delta}.
+Bảng~\ref{tab:e2e-fmnist} trình bày chi tiết từng vòng của cả hai chế độ.
 
 \begin{table}[htbp]
 \centering
-\caption{Ba vòng baseline trên Fashion-MNIST thu gọn, hạt giống 0.
-$\Delta = m - 0.688$.}
-\label{tab:e2e-attempt}
-\small
+\caption{Chi tiết ba vòng chạy trên Fashion-MNIST thu gọn ($m_0 = 0.688$,
+\texttt{maximize}, hạt giống 0).}
+\label{tab:e2e-fmnist}
+\footnotesize
 \setstretch{1.1}
-\begin{tabularx}{\textwidth}{c >{\raggedright\arraybackslash}X c c c c}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.6cm} c
+                             >{\raggedright\arraybackslash}X c c c c r}
 \toprule
-\textbf{Vòng} & \textbf{Ý tưởng được thí nghiệm} & \textbf{$m$} & \textbf{$\Delta$} &
-\textbf{Mới} & \textbf{Điểm phản biện} \\
+\textbf{Chế độ} & \textbf{Vòng} & \textbf{Ý tưởng được thí nghiệm} &
+\textbf{$m$} & \textbf{$\Delta$} & \textbf{Mới} & \textbf{Điểm (Acc)} &
+\textbf{Time (s)} \\
 \midrule
-1 & Lật ngang ngẫu nhiên khi huấn luyện & 0.612 & $-0.076$ & có & 7.5 \\
-2 & Lật ngang và xoay tối đa 10 độ & 0.644 & $-0.044$ & không & 7.5 \\
-3 & Dropout 0.25 sau các khối tích chập & 0.672 & $-0.016$ & có & 7.5 \\
+\multirow{3}{*}{Auto}
+  & 1 & Tăng số epochs từ 1 lên 5 khắc phục underfit & 0.756 & $+0.068$ & có & 8.5 (T) & 7.43 \\
+  & 2 & Tiếp tục tăng epochs lên 10 cho SmallCNN     & 0.792 & $+0.104$ & có & 9.0 (T) & 9.24 \\
+  & 3 & Thêm lớp Dropout chống overfit khi học dài   & 0.806 & $+0.118$ & có & 9.0 (T) & 9.37 \\
+\midrule
+\multirow{3}{*}{Co-pilot}
+  & 1 & Tăng epochs từ 1 lên 5 khắc phục underfit    & 0.756 & $+0.068$ & không & 9.0 (T) & 7.07 \\
+  & 2 & Tăng epochs từ 5 lên 10 nâng accuracy        & 0.792 & $+0.104$ & có    & 9.0 (T) & 9.36 \\
+  & 3 & Tăng epochs từ 10 lên 15 tiếp tục cải thiện  & \textbf{0.808} & \textbf{$+0.120$} & có & 9.5 (T) & 11.34 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Experiment Success Rate là $3/3$: cả ba thí nghiệm đều sinh \texttt{metrics.json}
-hợp lệ. Cờ \texttt{success} là cờ của tệp số đo, không phải kết luận giả thuyết
-đúng. Cả ba giá trị $\Delta$ đều âm. Mức gần mốc gốc nhất là vòng 3,
-$\Delta = -0.016$. Diff của ba vòng có đúng can thiệp đã đề xuất:
-\texttt{RandomHorizontalFlip}, \texttt{RandomRotation(10)}, và một lớp dropout.
-Log sandbox ghi lần thành công ở lượt thứ 2, thứ 2 và thứ 3 trong tối đa bốn
-lượt sinh mã, nên lượt sinh mã đầu của mỗi vòng đã thất bại. Bản mã dùng cho
-lần chạy này ghi đè \texttt{logs} ở mỗi lượt và chỉ trả lượt cuối, nên văn bản
-lỗi của lượt đầu không còn trong \texttt{iteration\_00N.json}. Báo cáo không
-kết luận lỗi đó là cú pháp, thiếu thư viện hay sai hợp đồng số đo. Mã hiện tại
-giữ tóm tắt lỗi của từng lượt thất bại trên kết quả cuối; nội dung lỗi lượt
-đầu của lần chạy này vẫn chưa được phục hồi.
-
-Chiều âm của $\Delta$ khớp với mốc gốc underfit ở Mục~\ref{sec:baseline-results}.
-Idea Generator không đọc \texttt{train.py} và không nhận mất mát mốc gốc. Yêu
-cầu chỉ nói nâng độ chính xác. Ba ý tưởng đều là chính quy hóa hoặc tăng cường
-dữ liệu trên mạng mới học một epoch, nên độ chính xác giảm là hướng đã thấy
-trước khi chạy vòng lặp, không phải một phát hiện rằng vòng lặp không thể cải
-thiện một mô hình đã hội tụ.
-
-Novelty provenance bám vào truy xuất thật, và chỉ có nghĩa trong phạm vi tối đa
-ba tóm tắt. \texttt{is\_novel=true} không phải kết luận phương pháp mới so với
-toàn bộ tài liệu: lật ngang và dropout là kỹ thuật giáo trình. Vòng 1 giữ ba
-URL arXiv (\texttt{2510.21391}, \texttt{2403.09828}, \texttt{2411.15497}).
-Vòng 2 dùng một truy vấn giới hạn theo tiêu đề, arXiv trả về rỗng,
-\texttt{matched\_papers} rỗng và \texttt{is\_novel} bị đặt \texttt{false} vì
-không đủ bằng chứng. Vòng 3 giữ ba URL (\texttt{1512.00242},
-\texttt{1708.07747}, \texttt{1609.04846}), trong đó có bài giới thiệu
-Fashion-MNIST. Vòng 2 vẫn được chạy: \texttt{ideas\_per\_iteration} bằng 1 nên
-\texttt{SelectionStrategy} không có ứng viên \texttt{is\_novel=true} và lấy
-ứng viên duy nhất.
-
-Reproducibility ở mức tệp đã lưu: hạt giống 0 trong \texttt{metrics.json}, diff
-trong \texttt{iteration\_00N.json}, và thư mục
-\texttt{iter\_00N\_<idea\_id>/baseline\_out/}. Nhóm chưa chạy lại diff trong một
-tiến trình thứ hai, nên tiêu chí này chưa được kiểm bằng một lần tái lập.
-
-\texttt{ResearchPlan} lưu \texttt{baseline\_metrics} bằng một từ điển rỗng, vì
-câu yêu cầu không chứa số 0.688 và Planner không đọc \texttt{metrics.json} của
-mốc gốc. Review Agent nhận đúng từ điển rỗng đó, không nhận \texttt{primary\_goal}.
-Cả ba vòng vẫn được chấm 7.5/10, \texttt{accepted=true} và
-\texttt{hypothesis\_confirmed=true}, dù $\Delta < 0$. Lời phản biện của
-vòng 3 nói thiếu so sánh với mốc gốc. Điểm này là nhận xét của mô hình khi
-không có $m_0$. Theo Mục~\ref{sec:evaluation}, $\Delta \le 0$ không phải tiến bộ,
-nên cờ \texttt{hypothesis\_confirmed} không được đọc thành kết luận giả thuyết
-đã tiến hóa đúng hướng.
-
-Cost/API calls được dựng lại từ các bước đã chạy và dòng \texttt{attempt} trong
-log. \texttt{Budget} ghi một lần cho mỗi bước tác tử:
-\texttt{budget\_snapshot} trong JSON chỉ có \texttt{remaining\_iterations} bằng
-2, 1, 0 và \texttt{estimated\_cost\_usd} bằng 0, vì lược đồ không lưu số lời gọi
-vật lý và không ghi hóa đơn. Đếm lại các lời gọi hoàn tất cho 19 lần: một lần
-lập kế hoạch, ba lần sinh ý tưởng, năm lần cho kiểm tra tính mới (vòng 2 dừng
-sau truy vấn vì không có bài), bảy lần sinh mã thí nghiệm, và ba lần phản biện.
-Trần cấu hình vẫn là 50 lời gọi và 10 thí nghiệm. Con số 19 không nằm trong
-JSON.
-
-Wall-clock time của cả tiến trình là 176 giây, mã thoát 0.
-\texttt{execution\_time\_seconds} của ba sandbox là 31.26, 28.48 và 31.24 giây,
-đều dưới trần 120 giây. Phần lớn khoảng này là tải lại Fashion-MNIST.
-Ở lần chạy này, \texttt{DATA\_DIR} trong bản \texttt{train.py} được chép vào
-\texttt{runs/e2e\_fmnist\_baseline/iter\_*/} là thư mục \texttt{data/} cạnh
-chính tệp đó, nên mỗi vòng tải lại bộ dữ liệu. Mã hiện tại đưa bản sao về
-cache chung \texttt{benchmarks/f\_mnist/data} qua \texttt{FMNIST\_DATA\_DIR}.
-Thời gian sandbox của một vòng lặp sau khi không còn tải dữ liệu chưa được đo
-lại. Mốc gốc viết tay, khi dữ liệu đã có sẵn, ghi \texttt{elapsed\_seconds}
-bằng 0.819. Đồng hồ sandbox của lần chạy này vì vậy không đo thời gian huấn
-luyện thuần.
+Nhờ được cung cấp tự động số đo mốc gốc $B_0$ và tóm tắt mã nguồn
+\texttt{train.py} (ghi rõ \texttt{epochs = 1}), \texttt{IdeaGenerator} chẩn đoán
+đúng trạng thái underfit ngay từ vòng~1 thay vì đề xuất các phép tăng cường dữ
+liệu hay chính quy hóa sớm. Cả 6/6 thí nghiệm đều hoàn tất hợp lệ
+(\texttt{success = true}), đạt \texttt{test\_accuracy} tốt nhất là
+\texttt{0.806} ($\Delta = +0.118$) ở chế độ Auto và \texttt{0.808}
+($\Delta = +0.120$) ở chế độ Co-pilot. Toàn bộ 6 vòng đều lưu đúng 3 URL arXiv
+trong \texttt{matched\_papers}; riêng vòng~1 của Co-pilot bị
+\texttt{NoveltyChecker} đánh \texttt{is\_novel = false} nhưng vẫn chạy qua nhánh
+dự phòng của \texttt{SelectionStrategy} do \texttt{ideas\_per\_iteration = 1}.
+Nhờ cơ chế cache dữ liệu dùng chung qua \texttt{FMNIST\_DATA\_DIR}, thời gian
+thực thi sandbox chỉ từ \texttt{7.07--11.34}~giây dù số epoch tăng lên 5--15,
+cách rất xa trần 120~giây. Tổng số lời gọi LLM được đồng bộ trực tiếp vào
+\texttt{budget\_snapshot.llm\_calls\_used} là \texttt{20} (Auto) và \texttt{19}
+(Co-pilot).
 
 \subsubsection{Toy Diffusion 2D}
 
-Lần chạy thứ hai dùng cùng hình thức cấu hình, trên mẫu
-\texttt{benchmarks/toy\_diffusion}. Yêu cầu là hạ phân kỳ KL so với mốc gốc hạt
-giống 0. Lệnh là:
+Tương tự, nhóm chạy hai chế độ trên bài toán Toy Diffusion 2D với mục tiêu giảm
+\texttt{kl\_divergence} thấp hơn mốc gốc chưa làm tròn
+$m_0 = 1.386585$ (chiều \texttt{minimize}):
 \begin{lstlisting}
-python -m src.main --config configs/e2e_toy_diffusion_baseline.yaml --request "Reduce the KL divergence of the 2D toy diffusion baseline below the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3 --run-dir runs/e2e_toy_diffusion_baseline
+python -m src.main --config configs/e2e_toy_diffusion_baseline.yaml --request "Reduce the KL divergence of the 2D toy diffusion baseline below the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3 --run-dir runs/eval_auto_toy_3
+python -m src.main --config configs/e2e_toy_diffusion_baseline.yaml --request "Reduce the KL divergence of the 2D toy diffusion baseline below the seed-0 baseline while staying inside the sandbox time limit." --loop-mode proposed --interactive --max-iterations 3 --run-dir runs/eval_copilot_toy_3
 \end{lstlisting}
-Neo so sánh là $m_0 = 1.387$ ở Bảng~\ref{tab:baseline-metrics}, chiều
-\texttt{minimize}. Cả ba vòng có \texttt{success=true}, hạt giống 0, và số đo
-chính là \texttt{kl\_divergence}. $\Delta$ trong Bảng~\ref{tab:e2e-toy} lấy
-$m$ làm tròn ba chữ số rồi trừ khỏi 1.387.
+Bảng~\ref{tab:e2e-toy} đối chiếu trực tiếp hai chế độ trên cùng bài toán.
 
 \begin{table}[htbp]
 \centering
-\caption{Ba vòng baseline trên Toy Diffusion 2D, hạt giống 0.
-$\Delta = 1.387 - m$.}
+\caption{Chi tiết ba vòng chạy trên Toy Diffusion 2D ($m_0 = 1.3866$,
+\texttt{minimize}, hạt giống 0). $\Delta = m_0 - m$ tính từ giá trị chưa làm tròn.}
 \label{tab:e2e-toy}
-\small
+\footnotesize
 \setstretch{1.1}
-\begin{tabularx}{\textwidth}{c >{\raggedright\arraybackslash}X c c c c}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.6cm} c
+                             >{\raggedright\arraybackslash}X c c c c r}
 \toprule
-\textbf{Vòng} & \textbf{Ý tưởng được thí nghiệm} & \textbf{$m$} & \textbf{$\Delta$} &
-\textbf{Mới} & \textbf{Điểm phản biện} \\
+\textbf{Chế độ} & \textbf{Vòng} & \textbf{Ý tưởng được thí nghiệm} &
+\textbf{$m$} & \textbf{$\Delta$} & \textbf{Mới} & \textbf{Điểm (Acc)} &
+\textbf{Time (s)} \\
 \midrule
-1 & Lịch nhiễu cosine & 1.314 & $+0.073$ & có & 7.5 \\
-2 & Lịch beta cosine & 1.398 & $-0.011$ & không & 7.5 \\
-3 & Lịch nhiễu cosine, lặp vòng 1 & 1.314 & $+0.073$ & không & 7.5 \\
+\multirow{3}{*}{Auto}
+  & 1 & Lịch nhiễu Cosine cho lấy mẫu khuếch tán    & 1.3141 & $+0.0724$ & không & 8.5 (T) & 6.32 \\
+  & 2 & Lấy mẫu tất định DDIM                       & 1.5254 & $-0.1388$ & có    & 4.5 (F) & 6.43 \\
+  & 3 & Lịch nhiễu Cosine (lặp lại vòng 1)          & 1.3141 & $+0.0724$ & không & 8.5 (T) & 6.36 \\
+\midrule
+\multirow{3}{*}{Co-pilot}
+  & 1 & Lịch nhiễu Cosine cho mô hình khuếch tán 2D & 1.3141 & $+0.0724$ & không & 8.5 (T) & 6.53 \\
+  & 2 & Tăng bước học kèm \texttt{CosineAnnealingLR} & \textbf{1.1380} & \textbf{$+0.2486$} & có & 9.0 (T) & 8.07 \\
+  & 3 & Chia mịn bước thời gian và tăng bước lấy mẫu & 1.4074 & $-0.0208$ & có & 4.0 (F) & 6.30 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Experiment Success Rate cũng là $3/3$. Hai vòng cải thiện KL, một vòng tệ hơn
-mốc gốc. Giá trị chưa làm tròn trong \texttt{metrics.json} là 1.314139,
-1.398189 và 1.314139. Vòng 1 và vòng 3 trùng nhau tới các chữ số này ở cả
-\texttt{train\_loss} và \texttt{val\_loss}. Diff của cả ba vòng đều thay lịch
-tuyến tính bằng lịch cosine kiểu Nichol và Dhariwal. Novelty Checker đánh vòng 2 là không mới dù vẫn có ba URL, và đánh
-vòng 3 là không mới vì giả thuyết trùng ngữ nghĩa với vòng 1. Cả hai vòng vẫn
-được chạy, cùng lý do với vòng 2 của Fashion-MNIST: chỉ có một ứng viên.
+Bài toán này bộc lộ rõ sự khác biệt cơ chế giữa \texttt{baseline} (Markov bậc~1)
+và \texttt{proposed} (có bộ nhớ $M_t$) ngay trong 3~vòng:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Hiện tượng lặp ở \texttt{baseline} vs. tiến hóa có nhớ ở
+    \texttt{proposed}:} Cả hai chế độ đều mở đầu vòng~1 bằng lịch nhiễu Cosine
+    (\texttt{1.3141}, $\Delta = +0.0724$). Ở vòng~2, \texttt{baseline} thử lấy
+    mẫu DDIM bị suy giảm (\texttt{1.5254}, $\Delta = -0.1388$), rồi đến vòng~3
+    do chỉ còn ngữ cảnh Markov-1 của vòng~2 đã thất bại nên quay lại đề xuất
+    trùng hệt lịch Cosine của vòng~1 (\texttt{1.3141}). Ngược lại, ở
+    \texttt{proposed}, bộ nhớ $M_t$ giữ lại bài học thành công từ vòng~1 giúp
+    vòng~2 mở rộng sang tăng \texttt{train\_steps = 3000} kèm lịch học
+    \texttt{CosineAnnealingLR}, hạ sâu KL xuống \texttt{1.1380}
+    ($\Delta = +0.2486$).
+    \item \textbf{Khóa cứng $\Delta \le 0$ ở \texttt{ReviewAgent} và bảo toàn
+    kỷ lục trong $M_t$:} Tại cả hai vòng có $\Delta < 0$ (vòng~2 Auto với
+    $\Delta = -0.1388$ và vòng~3 Co-pilot với $\Delta = -0.0208$),
+    \texttt{ReviewAgent} đều cưỡng chế chính xác: hạ điểm xuống \texttt{4.5/10}
+    và \texttt{4.0/10} ($\le 5.0$), đặt \texttt{accepted = false} và
+    \texttt{hypothesis\_confirmed = false}. Ở vòng~3 Co-pilot, bộ nhớ
+    \texttt{CumulativeMemory} lập tức đẩy giả thuyết suy giảm vào
+    \texttt{failed\_hypotheses} (\texttt{failed = 1}) và \texttt{dead\_ends}
+    (\texttt{dead = 1}) đồng thời giữ nguyên giải pháp tốt nhất là vòng~2
+    (\texttt{1.1380}, \texttt{verified = 2}).
+    \item \textbf{Chi phí và thời gian thực thi:} Cả 6/6 thí nghiệm chạy hoàn
+    tất trong \texttt{6.30--8.07}~giây/vòng (dưới 120~giây), sử dụng
+    \texttt{17} lời gọi API ở chế độ Auto và \texttt{19} lời gọi ở chế độ
+    Co-pilot (đồng bộ đầy đủ vào \texttt{BudgetState}).
+\end{itemize}
 
-Ba lần kiểm tra tính mới đều có truy vấn và ba URL. Vòng 1 được đánh
-\texttt{is\_novel=true} trong phạm vi ba tóm tắt đó
-(\texttt{2506.06185}, \texttt{2604.11744}, \texttt{2506.11378}). Đây vẫn là
-tính mới có chặn, không phải kết luận lịch cosine chưa có trong tài liệu.
+\subsubsection{Co-pilot Mode Verification (Gates 1--3) and Reproducibility}
+\label{sec:copilot-repro}
 
-Review Agent lại chấm cả ba vòng 7.5/10, \texttt{accepted=true} và
-\texttt{hypothesis\_confirmed=true}, kể cả vòng 2 với $\Delta = -0.011$.
-\texttt{baseline\_metrics} trong kế hoạch cũng là từ điển rỗng. Lời phản biện
-của vòng 1 nói không có so sánh với mốc gốc. Điểm 7.5 vì vậy không phân biệt
-vòng có $\Delta = +0.073$ với vòng có $\Delta = -0.011$.
+\paragraph{Kiểm chứng luồng tương tác Co-pilot (Gate~1--3).}
+Trong hai lần chạy bật cờ \texttt{--interactive}
+(\texttt{eval\_copilot\_fmnist\_3} và \texttt{eval\_copilot\_toy\_3}), bộ điều
+phối tạm dừng đúng tại cả ba điểm kiểm soát trên mỗi vòng lặp: \textbf{Gate~1}
+(\texttt{gate\_1\_hypothesis}) hiển thị giả thuyết và dự đoán định lượng trước
+khi sinh mã; \textbf{Gate~2} (\texttt{gate\_2\_experiment}) hiển thị kết quả
+thực thi sandbox và số đo thực trước khi gọi \texttt{ReviewAgent}; và
+\textbf{Gate~3} (\texttt{gate\_3\_review}) hiển thị điểm phản biện và quyết định
+chấp thuận trước khi ghi vào bộ nhớ $M_t$. Toàn bộ \texttt{18/18} lượt tương tác
+(3~cổng $\times$ 3~vòng $\times$ 2~bài toán) đều được ghi nhận đầy đủ trong
+trường \texttt{human\_feedback} của các tệp \texttt{iteration\_001..003.json}.
+Nhóm ghi nhận trung thực rằng ở cả hai đợt chạy này, người vận hành chỉ kiểm tra
+và chấp thuận (\texttt{approved = true}) để xác minh tính đúng đắn của luồng
+cổng kiểm soát, chưa nhập ghi chú bẻ lái (\texttt{steering\_notes}) hay thử từ
+chối giả thuyết ở Gate~1/Gate~2.
 
-Đếm lại các lời gọi hoàn tất cũng cho 19 lần: một lần lập kế hoạch, ba lần sinh
-ý tưởng, sáu lần kiểm tra tính mới, sáu lần sinh mã (mỗi vòng thành công ở lượt
-2/4), và ba lần phản biện. \texttt{budget\_snapshot} vẫn chỉ có
-\texttt{remaining\_iterations} và \texttt{estimated\_cost\_usd} bằng 0. Ở lần
-chạy này, văn bản lỗi của lượt sinh mã đầu không được lưu, giống
-Fashion-MNIST. Mã hiện tại giữ tóm tắt đó trên \texttt{logs} của kết quả cuối.
-
-Wall-clock time của tiến trình là 319 giây, mã thoát 0. Đồng hồ sandbox là
-5.45, 13.00 và 12.47 giây. Bài toán này không tải bộ dữ liệu, nên các mốc thời
-gian gần với thời gian huấn luyện của mốc gốc viết tay, \texttt{elapsed\_seconds} bằng 2.992.
+\paragraph{Kiểm chứng tái lập độc lập (\texttt{Reproducibility}).}
+Để kiểm tra khả năng tái lập thực tế thay vì chỉ dừng ở lưu vết tệp tin, nhóm
+chép độc lập hai tệp \texttt{train.py} tốt nhất từ
+\path{runs/eval_copilot_fmnist_3/iter_003_...} và
+\path{runs/eval_copilot_toy_3/iter_002_...} sang thư mục mới
+\path{runs/repro_check/} và thực thi lại hoàn toàn tách biệt trên cùng hạt
+giống \texttt{seed = 0}:
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+    \item \textbf{Fashion-MNIST (\texttt{runs/repro\_check/fmnist/train.py}):}
+    Tái lập ra đúng \texttt{test\_accuracy = 0.808} (khớp 100\%, thời gian chạy
+    \texttt{6.85}~giây).
+    \item \textbf{Toy Diffusion 2D (\texttt{runs/repro\_check/toy/train.py}):}
+    Tái lập ra đúng \texttt{kl\_divergence = 1.1380271058927225} (khớp tuyệt đối
+    tới từng chữ số thập phân).
+\end{itemize}
 
 \subsection{\textbf{Discussion and Limitations}}
 \label{sec:limitations}
 
-Kết luận của hai lần chạy là tác tử chưa tự tiến hóa. Chương~\ref{sec:background}
-đặt khoảng trống của các hệ thống đã khảo sát ở chỗ ý tưởng chưa được cập nhật
-từ bằng chứng: vòng sau phải sinh giả thuyết mới theo
-$I_{t+1} = f(I_t, L_t, E_t, R_t)$. Mục~\ref{sec:evaluation} đặt tiến bộ đúng hướng
-ở $\Delta > 0$. Một trong hai điều này vắng thì lần chạy không được kết luận là
-tự tiến hóa. Cờ \texttt{success=true} chỉ nghĩa là có \texttt{metrics.json}.
-Cờ \texttt{accepted=true} và \texttt{hypothesis\_confirmed=true} là nhận xét của
-Review Agent, không thay cho $\Delta$.
+Bốn lần chạy kiểm chứng trên API thật xác nhận các chốt chặn kiến trúc cốt lõi
+đều hoạt động đúng như thiết kế: \texttt{12/12} thí nghiệm hoàn tất hợp lệ
+(\texttt{ESR = 100\%}), $\Delta$ đạt tối đa $+0.120$ trên Fashion-MNIST và
+$+0.249$ trên Toy Diffusion~2D, \texttt{ReviewAgent} khóa cứng thành công cả hai
+trường hợp $\Delta < 0$, bộ nhớ $M_t$ tránh lặp và bảo toàn kỷ lục tốt nhất, cả
+ba cổng Co-pilot hoạt động thông suốt và phép thử tái lập độc lập khớp 100\% ở
+\texttt{seed = 0}.
 
-Trên Fashion-MNIST, $\Delta$ của cả ba vòng đều âm: $-0.076$, $-0.044$ và
-$-0.016$. Review Agent vẫn xác nhận giả thuyết. Đó là chấp nhận một bước đi lùi
-so với mốc gốc, đúng trường hợp feedback cảnh báo khi $\Delta < 0$ mà báo cáo
-lại đọc thành tiến hóa. Nguyên nhân số đo giảm đã nêu ở trên: mốc một epoch còn
-underfit, còn ba ý tưởng đều là chính quy hóa.
-
-Trên Toy Diffusion, vòng 1 và vòng 3 có $\Delta = +0.073$, vòng 2 có
-$\Delta = -0.011$. Hai vòng dương là một lịch cosine chạy tốt hơn mã mốc gốc
-viết tay, trên một hạt giống. Vòng 3 lặp giả thuyết vòng 1 và cho cùng KL, vì
-Idea Generator của vòng sau không nhận $(E_{t-1}, R_{t-1})$. Một ý tưởng đơn lẻ
-hạ được KL chưa phải một chuỗi giả thuyết tiến hóa theo bằng chứng. Vòng 2 vẫn
-bị ghi \texttt{hypothesis\_confirmed=true} dù $\Delta < 0$. Nhóm chưa tách phần
-$\Delta$ dương khỏi dao động của hạt giống.
-
-Hai lần chạy vì vậy chỉ mô tả luồng \texttt{baseline} đang cài đặt. Mỗi vòng,
-Idea Generator chỉ nhận lại kế hoạch gốc. Lịch sử chỉ vào Novelty Checker và,
-khi có nhiều ứng viên, vào Selection Strategy. Với một ý tưởng mỗi vòng, ý tưởng
-bị đánh không mới vẫn được thí nghiệm. Việc không đưa $(E_{t-1}, R_{t-1})$ vào
-lần sinh ý tưởng sau là lý do vòng 3 của Toy Diffusion lặp vòng 1.
-
-Điểm phản biện 7.5/10 ở cả sáu vòng không được dùng làm bằng chứng giả thuyết
-đúng. Review Agent không có $m_0$. Khi thí nghiệm thất bại, mã vẫn hạ điểm
-xuống không quá 4. Hai lần đo này không rơi vào nhánh đó.
-
-Chế độ \texttt{proposed} chưa được chạy với LLM. $M_t$ có trong mã điều phối và
-trong kiểm thử đơn vị. Hàm cập nhật bộ nhớ chưa kiểm $\Delta > 0$ trước khi ghi
-\texttt{verified\_insights}. $D_t$, $\mathcal{O}_t$, cổng kiểm soát thứ hai và
-thứ ba, và sandbox dạng container chưa nằm trong lần chạy này. Đối sánh
-\texttt{baseline} với \texttt{proposed} thuộc ĐATN.
-
-Tập kiểm tra 500 ảnh làm mỗi ảnh đổi \texttt{test\_accuracy} thêm 0.002.
-$\Delta = -0.016$ ở vòng 3 của Fashion-MNIST tương ứng khoảng tám ảnh. Số đo KL
-của Toy Diffusion phụ thuộc vào lưới histogram. Mỗi vòng mới có một hạt giống.
-
-Một tiến trình Fashion-MNIST hoàn tất trước lần đo đã có \texttt{success=false}
-ở cả ba thí nghiệm: sandbox gọi \texttt{python} với đường dẫn tương đối trong
-khi thư mục làm việc đã là thư mục thí nghiệm, nên trình thông dịch tìm
-\texttt{train.py} ở một đường dẫn bị lặp. \texttt{SandboxRunner} sau đó giải
-đường dẫn tuyệt đối trước khi gọi tiến trình con. Bảng~\ref{tab:e2e-attempt} là
-lần chạy lại sau sửa đó. Lần Toy Diffusion báo cáo là lần chạy lại sau khi
-client chờ thêm với lỗi 503. Các lời gọi 503 của tiến trình thất bại không cộng
-vào con số 19 của tiến trình thành công.
-
-Hạn mức miễn phí còn một trần theo phút, 15 lời gọi cho mô hình lite. Hai lần
-chạy đo được nằm trong trần ngày của mô hình này. Một tài khoản hết 20 lời gọi
-của \texttt{gemini-3.8-flash} không chạy lại được mô hình đó trong cùng ngày.
+Tuy nhiên, nhóm thẳng thắn ghi nhận năm giới hạn cốt lõi chưa được giải quyết
+trong phạm vi ĐACN:
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Quy mô 3 vòng lặp và 1 hạt giống (\texttt{seed = 0}):} Ba vòng
+    lặp ngắn trên CPU chỉ đủ để \emph{kiểm chứng cơ chế vận hành} (mechanism
+    validation), chưa đủ độ dài (8--15 vòng) hay lặp đa hạt giống (3--5 seeds)
+    để khẳng định ưu thế thống kê so với các công trình trước.
+    \item \textbf{Hạn chế của \texttt{ideas\_per\_iteration = 1} và tính mới có
+    chặn:} Để tránh chạm hạn mức miễn phí, mỗi vòng chỉ sinh một ứng viên nên
+    khi \texttt{NoveltyChecker} trả \texttt{is\_novel = false} (ví dụ vòng~1 của
+    \texttt{eval\_copilot\_fmnist\_3} và \texttt{eval\_copilot\_toy\_3}), cơ chế
+    dự phòng của \texttt{SelectionStrategy} vẫn chạy ứng viên duy nhất đó. Ngoài
+    ra, tính mới chỉ mang ý nghĩa tương đối trong phạm vi tối đa 3~tóm tắt arXiv.
+    \item \textbf{Chế độ Co-pilot chưa đo riêng tác động định hướng của con
+    người:} Ở hai lần chạy \texttt{--interactive}, người vận hành kiểm tra và
+    chấp thuận cả ba cổng Gate~1--3 nhưng không nhập ghi chú bẻ lái
+    (\texttt{steering\_notes}), nên kết quả mới xác minh luồng tương tác và lưu
+    vết \texttt{human\_feedback}, chưa đo riêng mức cải thiện từ can thiệp chuyên
+    gia.
+    \item \textbf{Độ nhạy của thước đo và phạm vi bài toán:} Tập kiểm tra
+    500~ảnh của Fashion-MNIST có bước nhảy 0.002/ảnh, còn số đo KL của Toy
+    Diffusion 2D phụ thuộc lưới histogram $32 \times 32$.
+    \item \textbf{Vòng lặp \texttt{proposed} đầy đủ 8+ tham số chưa được chạy
+    End-to-End:} Trong ĐACN, chế độ \texttt{proposed} mới kiểm chứng bộ nhớ tích
+    lũy $M_t$, đồ thị tiến hóa $G$ và ba cổng Co-pilot. Các thành phần còn lại
+    gồm \texttt{CausalDiagnosis} ($D_t$), toán tử mở rộng cây
+    \texttt{EvolutionOperator} ($\mathcal{O}_t$), hạch toán chi phí USD thực tế
+    ($B_t$) và cô lập hoàn toàn bằng container Docker (\texttt{network=none})
+    trên Cloud GPU vẫn thuộc lộ trình ĐATN.
+\end{enumerate}
