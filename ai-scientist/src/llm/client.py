@@ -16,7 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 T = TypeVar("T", bound=BaseModel)
 
-_DEFAULT_MODEL = "gemini-3.8-flash"
+_DEFAULT_MODEL = "gemini-flash-lite-latest"
 _DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "models.yaml"
 # Seconds. A 120s server deadline expired while generating a structured
 # idea list (HTTP 504). Structured calls need a longer deadline than a

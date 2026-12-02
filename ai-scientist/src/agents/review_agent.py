@@ -256,11 +256,15 @@ class ReviewAgent:
         )
         review = Review.model_validate(raw)
 
-        # Enforce provenance, failure, and non-positive delta invariants regardless of LLM output.
+        # Enforce provenance, score bounds, failure, and non-positive delta invariants.
         updates: dict[str, object] = {
             "idea_id": result.idea_id,
             "score": max(0.0, min(10.0, float(review.score))),
         }
+        if review.score_soundness != 0.0:
+            updates["score_soundness"] = max(1.0, min(5.0, float(review.score_soundness)))
+        if review.score_novelty != 0.0:
+            updates["score_novelty"] = max(1.0, min(5.0, float(review.score_novelty)))
         if not result.success:
             updates["accepted"] = False
             updates["hypothesis_confirmed"] = False

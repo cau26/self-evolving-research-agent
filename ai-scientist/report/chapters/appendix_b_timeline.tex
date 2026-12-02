@@ -19,35 +19,43 @@ Bảng~\ref{tab:task-assignment} tổng hợp trách nhiệm chính về mã ngu
 \textbf{Thành viên (MSSV)} & \textbf{Nhiệm vụ chính (Mã nguồn \& Báo cáo)} \\
 \midrule
 Nguyễn Hữu Cầu (2352129) \emph{(Nhóm trưởng)} &
-  Thiết kế 12 lược đồ Pydantic~v2 (\texttt{schema.py}), lớp \texttt{LLMClient} đa nhà cung cấp, bộ điều phối lõi (\texttt{budget.py}, \texttt{store.py}, \texttt{selection\_strategy.py}, \texttt{iteration\_manager.py}, \texttt{src/main.py}), ba cổng Co-pilot và 16 unit tests. Viết Chương~1, Chương~3, Chương~4 (4.1, 4.2, 4.5.3), Chương~6, Abstract, Phụ lục~A--B và chạy kiểm chứng đối sánh đợt~2. \\
+  Thiết kế lược đồ dữ liệu (\texttt{schema.py}), lớp \texttt{LLMClient} đa nhà cung cấp, bộ điều phối lõi (\texttt{budget.py}, \texttt{store.py}, \texttt{selection\_strategy.py}, \texttt{iteration\_manager.py}, \texttt{src/main.py}) và ba cổng Co-pilot. Viết Chương~1, Chương~3, Mục~4.1--4.2, 4.5.3, Chương~6, Abstract và Phụ lục~A--B. \\
 Nguyễn Chí Nhân (2312430) &
-  Khảo sát tổng quan 3 hệ thống nghiên cứu tự động; xây dựng 2 bài toán chuẩn (\texttt{f\_mnist}, \texttt{toy\_diffusion}, \texttt{output\_contract.py}, cache dùng chung \texttt{data\_dir.py}), \texttt{SandboxRunner}, \texttt{ExperimentAgent} (tự sửa lỗi $K \le 3$) và 10 unit tests; chạy thực nghiệm đợt~1 và cứng hóa xử lý lỗi \texttt{429}/\texttt{503}. Viết Chương~2, Chương~3 (3.1.5), Chương~4 (4.3.2, 4.4, 4.5.2) và Chương~5 (5.2, 5.3, 5.4). \\
+  Khảo sát ba hệ thống nghiên cứu tự động; xây dựng hai bài toán chuẩn (\texttt{f\_mnist}, \texttt{toy\_diffusion}, \texttt{output\_contract.py}), \texttt{SandboxRunner} và \texttt{ExperimentAgent}. Viết Chương~2, Mục~3.1.5, Mục~4.3.2, 4.4, 4.5.2 và Mục~5.2--5.4. \\
 Phan Trần Quốc Tuấn (2353273) &
-  Hiện thực các tác tử suy luận và đánh giá gồm \texttt{Planner}, \texttt{IdeaGenerator} (tự đọc ngữ cảnh $B_0$ và AST \texttt{train.py}), \texttt{NoveltyChecker}, \texttt{ArxivSearch}, nâng cấp \texttt{ReviewAgent} (nhận \texttt{diff\_patch} và cưỡng chế $\Delta \le 0$) cùng 47 unit tests. Viết Chương~4 (4.3.1, 4.3.3, 4.5.1) và Chương~5 (5.1). \\
+  Hiện thực các tác tử suy luận và đánh giá gồm \texttt{Planner}, \texttt{IdeaGenerator}, \texttt{NoveltyChecker}, \texttt{ArxivSearch} và \texttt{ReviewAgent}. Viết Mục~4.3.1, 4.3.3, 4.5.1 và Mục~5.1. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{\textbf{Project Timeline}}
-Bảng~\ref{tab:project-timeline} ghi nhận các mốc tiến độ chính từ giai đoạn khảo sát giữa kỳ đến hoàn thiện bản báo cáo cuối kỳ.
+Bảng~\ref{tab:project-timeline} ghi nhận các mốc tiến độ chính từ lúc khởi động đề tài đến khi hoàn thiện bản báo cáo cuối kỳ.
 
 \begin{table}[htbp]
 \centering
-\caption{Tiến độ thực hiện Đồ án Chuyên ngành (HK261).}
+\caption{Tiến độ thực hiện Đồ án Chuyên ngành theo tuần (HK261, 07/09 -- 06/12/2026).}
 \label{tab:project-timeline}
-\small
+\footnotesize
 \setstretch{1.1}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm}
-                             >{\raggedright\arraybackslash}p{4.0cm}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.4cm}
+                             >{\raggedright\arraybackslash}p{2.3cm}
                              >{\raggedright\arraybackslash}X}
 \toprule
-\textbf{Thời gian} & \textbf{Giai đoạn} & \textbf{Kết quả đạt được} \\
+\textbf{Tuần} & \textbf{Thời gian} & \textbf{Nội dung thực hiện và kết quả chính} \\
 \midrule
-Tháng 10/2026 & Khảo sát \& Báo cáo giữa kỳ & Hoàn thành khảo sát 3 hệ thống nền tảng, báo cáo giữa kỳ và slide trình bày định hướng vòng lặp nghiên cứu. \\
-14/11 -- 25/11/2026 & Thiết kế \& Hiện thực mô-đun & Chốt bài toán 4 vs. 8+ tham số, hoàn thành \texttt{schema.py}, \texttt{client.py}, 2 benchmark baselines, các tác tử suy luận/thực thi và 42 unit tests ban đầu. \\
-26/11 -- 29/11/2026 & Ghép luồng End-to-End \& Draft & Hoàn thiện bộ điều phối, \texttt{ReviewAgent}, chạy thực nghiệm chẩn đoán đợt~1 trên cả 2 benchmark và hoàn thiện bản thảo Chương~1--6. \\
-30/11 -- 01/12/2026 & Vá lỗi tích hợp \& Kiểm chứng đợt~2 & Rà soát phản biện nội bộ, vá toàn bộ lỗi ($B_0$, Markov-1, $\Delta > 0$ cho $M_t$, khóa điểm \texttt{ReviewAgent}, đồng bộ \texttt{Budget}, cache dữ liệu, 3 cổng Co-pilot), đạt 73/73 tests, chạy kiểm chứng 4 kịch bản Auto/Co-pilot và tái lập 100\% ở \texttt{seed = 0}. \\
-02/12 -- 06/12/2026 & Hoàn thiện \& Nộp Hội đồng & Rà soát cuối cùng, biên dịch PDF chuẩn HCMUT và nộp bản chính thức cho Hội đồng ĐACN. \\
+Tuần 1  & 07/09 -- 13/09 & Lập nhóm, gặp giảng viên hướng dẫn và bắt đầu tìm hiểu đề tài. \\
+Tuần 2  & 14/09 -- 20/09 & Xây dựng kế hoạch, lịch trình (timeline), khởi tạo kho lưu trữ GitHub và tiếp tục tìm hiểu tổng quan đề tài. \\
+Tuần 3  & 21/09 -- 27/09 & Phân công nhiệm vụ các thành viên; đọc và khảo sát các bài báo nền tảng (\textit{The AI Scientist}, \textit{Agent Laboratory}, \textit{The AI Scientist-v2}). \\
+Tuần 4  & 28/09 -- 04/10 & Hoàn thiện khảo sát, tổng hợp bảng so sánh ba hệ thống, rút ra bốn khoảng trống nghiên cứu và xác lập ba mục tiêu của đồ án. \\
+Tuần 5  & 05/10 -- 11/10 & Soạn thảo báo cáo giữa kỳ và chuẩn bị slide thuyết trình giữa kỳ. \\
+Tuần 6  & 12/10 -- 18/10 & \textbf{Báo cáo giữa kỳ.} \\
+Tuần 7  & 19/10 -- 25/10 & Ghi nhận góp ý từ giảng viên hướng dẫn; hình thức hóa bài toán 4 vs. 8+ tham số và thiết kế kiến trúc hệ thống năm thành phần. \\
+Tuần 8  & 26/10 -- 01/11 & Thiết kế 12 lược đồ Pydantic~v2 (\texttt{schema.py}), cấu hình YAML và hợp đồng đầu ra (\texttt{output\_contract.py}); song song viết Chương~1 và Chương~2. \\
+Tuần 9  & 02/11 -- 08/11 & Hiện thực \texttt{LLMClient} đa nhà cung cấp và hai bài toán chuẩn mốc gốc (\texttt{Fashion-MNIST}, \texttt{Toy Diffusion 2D}); song song viết Chương~3. \\
+Tuần 10 & 09/11 -- 15/11 & Hiện thực nhóm tác tử suy luận (\texttt{Planner}, \texttt{IdeaGenerator}, \texttt{NoveltyChecker}, \texttt{ArxivSearch}); song song viết Mục~4.1--4.3. \\
+Tuần 11 & 16/11 -- 22/11 & Hiện thực \texttt{SandboxRunner}, \texttt{ExperimentAgent}, \texttt{ReviewAgent} và bộ điều phối lõi (\texttt{Budget}, \texttt{Store}, \texttt{SelectionStrategy}, \texttt{IterationManager}); song song viết Mục~4.3--4.5. \\
+Tuần 12 & 23/11 -- 29/11 & Ghép luồng End-to-End, chạy thử nghiệm ban đầu trên hai bài toán chuẩn và hoàn thiện bản thảo Chương~5--6. \\
+Tuần 13 & 30/11 -- 06/12 & Kiểm tra, rà soát chéo toàn bộ mã nguồn và báo cáo; chạy đối chứng 1-1 \texttt{baseline} 4p thuần vs. \texttt{proposed} 6p, chốt báo cáo cuối cùng và nộp Hội đồng ĐACN (06/12). \\
 \bottomrule
 \end{tabularx}
 \end{table}
