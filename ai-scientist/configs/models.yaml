@@ -1,10 +1,11 @@
-# Placeholder model configuration; no provider is integrated yet.
+# Model configuration for LLMClient.
+# null inherits LLM_MODEL from environment or client default (gemini-flash-lite-latest).
 default:
   provider: null
   model: null
   api_key_env: LLM_API_KEY
   base_url_env: LLM_BASE_URL
-# null means inherit the default configuration when loading is implemented.
+# null means each agent inherits the default configuration above.
 agents:
   planner: null
   idea_generator: null

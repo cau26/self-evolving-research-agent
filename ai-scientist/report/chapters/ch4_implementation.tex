@@ -31,7 +31,7 @@ Cấu trúc thư mục mã nguồn trong \texttt{ai-scientist/} được tổ ch
 \toprule
 \textbf{Đường dẫn} & \textbf{Vai trò chính} \\
 \midrule
-\texttt{configs/default.yaml}, \texttt{models.yaml} & Cấu hình vòng lặp (\texttt{loop\_mode}, \texttt{max\_iterations}, \texttt{budget}, \texttt{sandbox}) và thông số mô hình LLM cho từng tác tử. \\
+\texttt{configs/*.yaml} & Cấu hình vòng lặp (\texttt{default.yaml}, \texttt{e2e\_fmnist\_baseline.yaml}, \texttt{e2e\_toy\_diffusion\_baseline.yaml}, \texttt{e2e\_fmnist\_multi.yaml}, \texttt{e2e\_toy\_diffusion\_multi.yaml}) và cấu hình mô hình (\texttt{models.yaml}). \\
 \texttt{src/core/} & Hạ tầng lõi: \texttt{schema.py}, \texttt{budget.py}, \texttt{store.py}, \texttt{selection\_strategy.py}, \texttt{iteration\_manager.py}. \\
 \texttt{src/llm/client.py} & Lớp bọc \texttt{LLMClient} đa nhà cung cấp và bộ đếm lượt gọi API. \\
 \texttt{src/agents/} & Năm tác tử: \texttt{planner.py}, \texttt{idea\_generator.py}, \texttt{novelty\_checker.py}, \texttt{experiment\_agent.py}, \texttt{review\_agent.py}. \\
@@ -57,50 +57,111 @@ Tệp \texttt{src/core/schema.py} định nghĩa 12~lược đồ Pydantic~v2 d�
 \end{itemize}
 
 \subsubsection{Shared Multi-Provider LLM Client}
-Lớp \texttt{LLMClient} trong \texttt{src/llm/client.py} cung cấp hai phương thức thống nhất là \texttt{complete()} (trả văn bản cho sinh mã nguồn) và \texttt{structured()} (trả đối tượng Pydantic đã xác thực). Tên mô hình được phân giải theo thứ tự ưu tiên: tham số truyền trực tiếp $\rightarrow$ cấu hình riêng của tác tử trong \texttt{models.yaml} $\rightarrow$ cấu hình mặc định $\rightarrow$ biến môi trường \texttt{LLM\_MODEL} $\rightarrow$ giá trị dự phòng (\texttt{gemini-3.8-flash}); nhà cung cấp được suy luận từ trường \texttt{provider} trong YAML hoặc tiền tố tên mô hình. Lớp này hỗ trợ cả \texttt{ChatGoogleGenerativeAI} (giao thức REST, timeout `300s`, tự đợi rate-limit `429` và lỗi `503`) lẫn \texttt{ChatOpenAI} (tương thích OpenAI, DeepSeek và máy chủ Ollama cục bộ), đồng thời tự tăng biến đếm \texttt{call\_count}.
+Lớp \texttt{LLMClient} trong \texttt{src/llm/client.py} cung cấp hai phương thức thống nhất là \texttt{complete()} (trả văn bản cho sinh mã nguồn) và \texttt{structured()} (trả đối tượng Pydantic đã xác thực, có cơ chế tự động fallback sang \texttt{json\_mode} khi gặp \texttt{None} hoặc \texttt{ValidationError}). Tên mô hình được phân giải theo thứ tự ưu tiên: tham số truyền trực tiếp $\rightarrow$ cấu hình riêng của tác tử trong \texttt{models.yaml} $\rightarrow$ cấu hình mặc định $\rightarrow$ biến môi trường \texttt{LLM\_MODEL} $\rightarrow$ giá trị dự phòng (\texttt{gemini-flash-lite-latest}); nhà cung cấp được suy luận từ trường \texttt{provider} trong YAML hoặc tiền tố tên mô hình. Lớp này hỗ trợ cả \texttt{ChatGoogleGenerativeAI} (giao thức REST, timeout `300s`, tự đợi giới hạn RPM \texttt{429}/\texttt{TooManyRequests} và lỗi quá tải `503`) lẫn \texttt{ChatOpenAI} (tương thích OpenAI, DeepSeek và máy chủ Ollama cục bộ), đồng thời tự tăng biến đếm \texttt{call\_count}.
 
 \subsubsection{Core Orchestrator and CLI}
 Bộ điều phối vòng lặp được hiện thực qua bốn thành phần trong \texttt{src/core/} và điểm vào \texttt{src/main.py}:
 \begin{itemize}[itemsep=1pt,topsep=2pt]
-    \item \textbf{\texttt{Budget} (\texttt{budget.py}):} Theo dõi ngưỡng gọi LLM (\texttt{llm\_calls\_used}) và số lần thí nghiệm (\texttt{experiments\_used}), hỗ trợ đồng bộ trực tiếp với \texttt{LLMClient.call\_count} qua \texttt{sync\_llm\_calls()} và ghi đầy đủ các bộ đếm vào \texttt{BudgetState}.
-    \item \textbf{\texttt{Store} (\texttt{store.py}):} Lưu bền vững từng vòng lặp thành tệp \texttt{iteration\_XXX.json} (cùng hỗ trợ lưu \texttt{TreeNode}) trong thư mục \texttt{runs/} và đọc lại lịch sử theo đúng thứ tự chỉ số vòng lặp.
-    \item \textbf{\texttt{SelectionStrategy} (\texttt{selection\_strategy.py}):} Đọc chế độ lựa chọn (\texttt{novelty\_first} hoặc \texttt{highest\_score}) từ cấu hình YAML, lọc bỏ các ý tưởng đã có trong lịch sử phản biện, ưu tiên ý tưởng đạt \texttt{is\_novel = true} và dự phòng chọn ứng viên hợp lệ chưa chạy nếu chưa có ý tưởng nào đạt ngưỡng tính mới.
-    \item \textbf{\texttt{IterationManager} (\texttt{iteration\_manager.py}):} Điều phối toàn bộ chu trình khép kín như Thuật toán~\ref{alg:orchestrator}: tự động nạp mốc gốc $B_0$ (\texttt{baseline\_metrics}, \texttt{primary\_metric}, \texttt{primary\_goal}) từ \texttt{baseline\_out/metrics.json}; gán đúng \texttt{iteration} và \texttt{parent\_idea\_id} cho các vòng $t \ge 2$; tách biệt thư mục làm việc (\texttt{iter\_XXX\_idea\_id}); và hỗ trợ cả ba điểm kiểm soát Co-pilot (Gate~1, Gate~2, Gate~3) khi bật \texttt{--interactive}. Ở chế độ \texttt{baseline}, vòng sau nhận tóm tắt Markov bậc~1 $(I_{t-1}^*, E_{t-1}, R_{t-1}, \Delta_{t-1})$; ở chế độ \texttt{proposed}, \texttt{\_update\_memory()} chỉ ghi vào \texttt{verified\_insights} khi $\Delta > 0$ và đẩy các hướng $\Delta \le 0$ vào \texttt{failed\_hypotheses}/\texttt{dead\_ends}.
+    \item \textbf{\texttt{Budget} (\texttt{budget.py}):} Theo dõi ngưỡng gọi LLM (\texttt{llm\_calls\_used}) và số lần thí nghiệm (\texttt{experiments\_used}), hỗ trợ đồng bộ trực tiếp với \texttt{LLMClient.call\_count} qua \texttt{sync\_llm\_calls()} và ghi các bộ đếm vào \texttt{BudgetState}; số lượt truy vấn arXiv được đọc từ \texttt{novelty\_assessments[].queries\_used}.
+    \item \textbf{\texttt{Store} (\texttt{store.py}):} Lưu bền vững từng vòng lặp thành tệp \texttt{iteration\_XXX.json} trong thư mục \texttt{runs/} và đọc lại lịch sử theo đúng thứ tự chỉ số vòng lặp (cùng cung cấp hàm \texttt{save\_tree\_node()} đã kiểm thử đơn vị).
+    \item \textbf{\texttt{SelectionStrategy} (\texttt{selection\_strategy.py}):} Đọc chế độ lựa chọn (\texttt{novelty\_first} hoặc \texttt{highest\_score}) từ cấu hình YAML. Bộ lọc loại bỏ các ý tưởng đã có trong lịch sử phản biện, ưu tiên nhóm \texttt{is\_novel = true}, và dùng nhánh dự phòng lấy lại toàn bộ ứng viên chưa chạy nếu không có ứng viên nào đạt \texttt{is\_novel = true}. Ở chế độ \texttt{highest\_score}, danh sách được sắp ưu tiên các ứng viên có đầy đủ cả \texttt{observable\_prediction} và \texttt{code\_changes\_plan} (khi mọi ứng viên từ \texttt{IdeaGenerator} đều đầy đủ hai trường này, kết quả chọn tương đương \texttt{novelty\_first}).
+    \item \textbf{\texttt{IterationManager} (\texttt{iteration\_manager.py}):} Điều phối toàn bộ chu trình khép kín như Thuật toán~\ref{alg:orchestrator}, gán \texttt{iteration} và \texttt{parent\_idea\_id} cho các vòng $t \ge 2$, tách biệt thư mục thực thi (\texttt{iter\_XXX\_idea\_id}), và hỗ trợ ba điểm kiểm soát Co-pilot khi bật \texttt{--interactive} (kiểm tra hợp lệ nhập liệu \texttt{[y/N]}: Gate~1 hiển thị mã, tiêu đề, trạng thái \texttt{is\_novel}, giả thuyết và dự đoán định lượng; Gate~2 dừng \emph{sau khi} Sandbox chạy xong để hiển thị số đo và bản diff; Gate~3 hiển thị điểm phản biện, ghi nhận \texttt{human\_feedback}/\texttt{steering\_notes} rồi tiếp tục vòng kế tiếp). Hệ thống tách rạch ròi hai chế độ:
+    \begin{itemize}[itemsep=1pt,topsep=1pt]
+        \item \texttt{baseline} (4~tham số thuần): không tự nạp mốc gốc $B_0$/AST mã nguồn ($G$), không dùng $M_t$, chỉ gắn phản hồi Markov bậc~1 $(I_{t-1}^*, E_{t-1}, R_{t-1})$ (cùng ghi chú Co-pilot gần nhất nếu chạy tương tác), và truyền \texttt{enforce\_delta\_guard = false} cho \texttt{ReviewAgent}.
+        \item \texttt{proposed} (6~tham số): tự nạp $B_0$ và cấu hình gốc ($G$), cập nhật \texttt{CumulativeMemory} ($M_t$) chỉ ghi \texttt{verified\_insights} khi $\Delta > 0$ (các trường hợp \texttt{success = false} hoặc $\Delta \le 0$ đều được ghi vào \texttt{failed\_hypotheses}/\texttt{dead\_ends}), và truyền \texttt{enforce\_delta\_guard = true}.
+    \end{itemize}
 \end{itemize}
 
 \begin{algorithm}[htbp]
-\caption{Vòng lặp điều phối nghiên cứu tổng thể của \texttt{IterationManager}.}
+\caption{Vòng lặp điều phối nghiên cứu của \texttt{IterationManager} (\texttt{baseline} 4p thuần vs. \texttt{proposed} 6p).}
 \label{alg:orchestrator}
 \begin{algorithmic}[1]
 \Require Yêu cầu $q$, ngân sách $B$, số vòng tối đa $T_{\max}$, chế độ \texttt{loop\_mode}
 \Ensure Danh sách bản ghi \texttt{IterationRecord} đã lưu
-\State $G \gets \textsc{EnrichWithBaseline}(\textsc{Planner.Run}(q))$ \Comment{Nạp mốc gốc $B_0$ và chiều đo}
-\State $M \gets \textsc{CumulativeMemory}()$
+\State $P \gets \textsc{Planner.Run}(q)$; $B.\textsc{SyncLLMCalls}()$
+\If{$\texttt{loop\_mode} = \texttt{proposed}$}
+  \State $P \gets \textsc{EnrichWithBaseline}(P)$ \Comment{Nạp $B_0$, chiều đo và cấu hình gốc ($G$)}
+\EndIf
+\State $M \gets \textsc{CumulativeMemory}()$; $\text{notes} \gets []$
 \For{$t \gets 1$ \textbf{to} $T_{\max}$}
   \If{\textbf{not} $B.\textsc{CanContinue}()$} \textbf{break} \EndIf
   \If{$\texttt{loop\_mode} = \texttt{proposed}$}
-    \State $G_t \gets \textsc{AttachMemory}(G, M, \text{steering\_notes})$
-  \ElsIf{$t \ge 2$}
-    \State $G_t \gets \textsc{AttachLastIteration}(G, I_{t-1}^*, E_{t-1}, R_{t-1}, \Delta_{t-1})$
+    \State $P_t \gets \textsc{AttachMemory}(P, M, \text{notes})$
   \Else
-    \State $G_t \gets G$
+    \State $P_t \gets \textsc{AttachLastIteration}(P, I_{t-1}^*, E_{t-1}, R_{t-1}, \text{notes}[-1])$ \Comment{Markov-1}
   \EndIf
-  \State $\mathcal{I}_t \gets \textsc{AssignLineage}(\textsc{IdeaGenerator.Run}(G_t), t, I_{t-1}^*)$
-  \State $\mathcal{L}_t \gets [\textsc{NoveltyChecker.Run}(i, \text{history}) \;\textbf{for}\; i \in \mathcal{I}_t]$
+  \State $\mathcal{I}_t \gets \textsc{AssignLineage}(\textsc{IdeaGenerator.Run}(P_t, N), t, I_{t-1}^*)$; $B.\textsc{SyncLLMCalls}()$
+  \State $\mathcal{L}_t \gets [\textsc{NoveltyChecker.Run}(i, \text{history}) \;\textbf{for}\; i \in \mathcal{I}_t]$; $B.\textsc{SyncLLMCalls}()$
   \If{\textbf{not} \texttt{auto\_approve} \textbf{and not} \textsc{Gate1Approve}($\mathcal{I}_t, \mathcal{L}_t$)}
-    \State \textsc{Store.Save}(\texttt{IterationRecord} bỏ qua); \textbf{continue}
+    \State \textsc{Store.Save}(\texttt{IterationRecord} dừng tại Gate~1); \textbf{continue}
   \EndIf
-  \State $I_t^* \gets \textsc{SelectionStrategy.Select}(\mathcal{I}_t, \mathcal{L}_t, \text{reviews})$
+  \State $I_t^* \gets \textsc{SelectionStrategy.Select}(\mathcal{I}_t, \mathcal{L}_t, \text{reviews})$ \Comment{Thuật toán~\ref{alg:selection}}
   \If{$I_t^* = \texttt{null}$ \textbf{or not} $B.\textsc{CanContinue}()$} \textbf{break} \EndIf
-  \State $E_t \gets \textsc{ExperimentAgent.Run}(I_t^*, \text{source\_path}, \text{work\_dir})$; $\Delta_t \gets \textsc{ComputeDelta}(E_t, G)$
+  \State $E_t \gets \textsc{ExperimentAgent.Run}(I_t^*, \text{source\_path}, \text{work\_dir})$; $B.\textsc{RecordExp}()$; $B.\textsc{SyncLLMCalls}()$
+  \State $\Delta_t \gets \textsc{ComputeDelta}(E_t, P)$ \Comment{\texttt{null} nếu ở \texttt{baseline} 4p thuần}
   \If{\textbf{not} \texttt{auto\_approve} \textbf{and not} \textsc{Gate2Approve}($E_t, \Delta_t$)}
     \State \textsc{Store.Save}(\texttt{IterationRecord} dừng tại Gate~2); \textbf{continue}
   \EndIf
-  \State $R_t \gets \textsc{ReviewAgent.Run}(E_t, I_t^*, G)$
+  \If{\textbf{not} $B.\textsc{CanContinue}()$}
+    \State \textsc{Store.Save}(\texttt{IterationRecord} trước phản biện); \textbf{break}
+  \EndIf
+  \State $R_t \gets \textsc{ReviewAgent.Run}(E_t, I_t^*, P, \texttt{enforce\_delta\_guard} = (\texttt{loop\_mode} = \texttt{proposed}))$
+  \State $B.\textsc{SyncLLMCalls}()$
   \If{\textbf{not} \texttt{auto\_approve}} \textsc{Gate3Approve}($R_t, \Delta_t$) \EndIf
   \If{$\texttt{loop\_mode} = \texttt{proposed}$} \textsc{UpdateMemory}($M, I_t^*, E_t, R_t, \Delta_t$) \EndIf
-  \State $B.\textsc{SyncLLMCalls}(\texttt{call\_count})$; \textsc{Store.Save}(\texttt{IterationRecord} vòng $t$)
+  \State \textsc{Store.Save}(\texttt{IterationRecord} vòng $t$)
 \EndFor
+\end{algorithmic}
+\end{algorithm}
+
+Để làm rõ luồng dữ liệu khi sinh nhiều ứng viên mỗi vòng ($N = \texttt{ideas\_per\_iteration} > 1$), Hình~\ref{fig:multi-idea-flow} minh họa quá trình phân nhánh kiểm tra tính mới qua arXiv và lọc ứng viên, còn Thuật toán~\ref{alg:selection} mô tả chính xác logic chọn $I_t^*$ của \texttt{SelectionStrategy}.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=7mm and 9mm,
+  box/.style={rectangle, draw=black!75, rounded corners=2pt, fill=blue!5, align=center, font=\footnotesize, minimum height=9mm, inner sep=4pt},
+  gate/.style={rectangle, draw=orange!80!black, rounded corners=2pt, fill=orange!10, align=center, font=\footnotesize, minimum height=9mm, inner sep=4pt},
+  dec/.style={diamond, draw=black!75, fill=green!8, aspect=2.2, align=center, font=\scriptsize, inner sep=2pt},
+  arr/.style={-{Latex[length=2.2mm]}, thick}
+]
+  \node[box] (ig) {\textbf{IdeaGenerator}\\Sinh $N$ ý tưởng\\$\mathcal{I}_t = \{i_1, \dots, i_N\}$};
+  \node[box, right=of ig] (nc) {\textbf{NoveltyChecker ($\times N$)}\\Truy vấn arXiv ($\le 3$ tóm tắt)\\$\mathcal{L}_t = \{\ell_1, \dots, \ell_N\}$};
+  \node[gate, right=of nc] (g1) {\textbf{Co-pilot Gate 1}\\(nếu \texttt{--interactive})\\Duyệt / Từ chối + \texttt{notes}};
+  \node[dec, below=9mm of g1] (chk) {Có ứng viên\\ \texttt{is\_novel=true}?};
+  \node[box, left=14mm of chk, fill=green!8] (nov) {\textbf{Nhóm ưu tiên}\\$\mathcal{P} \gets \text{novel\_candidates}$\\(loại \texttt{is\_novel=false})};
+  \node[box, right=12mm of chk, fill=yellow!15] (fb) {\textbf{Nhánh dự phòng}\\$\mathcal{P} \gets \text{candidates}$\\(tránh kẹt khi $N=1$)};
+  \node[box, below=9mm of chk, fill=blue!10] (sel) {\textbf{Chọn $I_t^* = \mathcal{P}[0]$}\\(sắp theo \texttt{mode})\\$\rightarrow$ \textbf{ExperimentAgent}};
+
+  \draw[arr] (ig) -- (nc);
+  \draw[arr] (nc) -- (g1);
+  \draw[arr] (g1) -- node[right, font=\scriptsize] {Duyệt} (chk);
+  \draw[arr] (chk) -- node[above, font=\scriptsize] {Có} (nov);
+  \draw[arr] (chk) -- node[above, font=\scriptsize] {Không} (fb);
+  \draw[arr] (nov) |- (sel);
+  \draw[arr] (fb) |- (sel);
+\end{tikzpicture}%
+}
+\caption{Luồng dữ liệu đa ý tưởng (Multi-Idea Fan-Out) và cơ chế lọc của \texttt{SelectionStrategy}.}
+\label{fig:multi-idea-flow}
+\end{figure}
+
+\begin{algorithm}[htbp]
+\caption{Giải thuật lọc và chọn ý tưởng của \texttt{SelectionStrategy.Select}.}
+\label{alg:selection}
+\begin{algorithmic}[1]
+\Require Danh sách $\mathcal{I}_t$, đánh giá tính mới $\mathcal{L}_t$, lịch sử phản biện $\mathcal{R}$, chế độ \texttt{mode}
+\Ensure Ý tưởng được chọn $I_t^*$ hoặc \texttt{null}
+\State $\text{reviewed\_ids} \gets \{r.\texttt{idea\_id} \mid r \in \mathcal{R}\}$
+\State $\mathcal{C} \gets [i \in \mathcal{I}_t \mid i.\texttt{id} \notin \text{reviewed\_ids}]$
+\If{$\mathcal{C} = \emptyset$} \Return \texttt{null} \EndIf
+\State $\mathcal{C}_{\text{novel}} \gets [i \in \mathcal{C} \mid \mathcal{L}_t[i.\texttt{id}].\texttt{is\_novel} = \texttt{true}]$
+\State $\mathcal{P} \gets \mathcal{C}_{\text{novel}}$ \textbf{if} $\mathcal{C}_{\text{novel}} \neq \emptyset$ \textbf{else} $\mathcal{C}$ \Comment{Nhánh dự phòng khi tất cả đều \texttt{false}}
+\If{$\texttt{mode} = \texttt{highest\_score}$}
+  \State Sắp xếp ổn định $\mathcal{P}$ giảm dần theo cặp (\texttt{bool(observable\_prediction)}, \texttt{bool(code\_changes\_plan)})
+\EndIf
+\State \Return $\mathcal{P}[0]$
 \end{algorithmic}
 \end{algorithm}
 
@@ -119,17 +180,21 @@ khởi tạo để kiểm thử mà không cần truy cập dịch vụ bên ngo
 \paragraph{Planner: từ yêu cầu đến kế hoạch}
 
 Planner trong \texttt{src/agents/planner.py} nhận một chuỗi yêu cầu và trả về
-\texttt{ResearchPlan}, gồm mục tiêu, tên bài toán chuẩn, số đo mốc gốc, các
-bước thực hiện, ràng buộc và số vòng lặp tối đa. Chương trình từ chối đầu vào
-sai kiểu hoặc rỗng trước khi gọi LLM. Sau khi nhận đầu ra có cấu trúc, chương
-trình kiểm tra mục tiêu và các bước không rỗng, số vòng lặp dương và bài toán
-thuộc một trong hai lựa chọn \texttt{fashion\_mnist}, \texttt{toy\_diffusion}.
+\texttt{ResearchPlan}, gồm mục tiêu, tên bài toán chuẩn, số đo mốc gốc, hai
+trường tùy chọn \texttt{primary\_metric} và \texttt{primary\_goal} (Planner để
+trống, được \texttt{IterationManager} nạp tự động ở chế độ \texttt{proposed}),
+các bước thực hiện, ràng buộc và số vòng lặp tối đa. Chương trình từ chối đầu
+vào sai kiểu hoặc rỗng trước khi gọi LLM. Sau khi nhận đầu ra có cấu trúc,
+chương trình kiểm tra mục tiêu và các bước không rỗng, số vòng lặp dương và bài
+toán thuộc một trong hai lựa chọn \texttt{fashion\_mnist},
+\texttt{toy\_diffusion}.
 
 Lời nhắc yêu cầu giữ mục tiêu nghiên cứu, lập kế hoạch tái lập mốc gốc bằng
 hạt giống cố định và so sánh các ý tưởng theo cùng giao thức đánh giá. Khi
 người dùng chưa cung cấp điều kiện chạy, lời nhắc hướng dẫn giả định CPU,
-tối đa 120 giây cho mỗi thí nghiệm và ba vòng lặp. Các điều kiện này là nội
-dung của kế hoạch; việc giám sát khi chạy thuộc bộ điều phối và Sandbox Runner.
+tối đa 120 giây cho mỗi thí nghiệm, tối đa ba bài báo cho mỗi truy vấn tính mới
+và ba vòng lặp. Các điều kiện này là nội dung của kế hoạch; việc giám sát khi
+chạy thuộc bộ điều phối và Sandbox Runner.
 
 Planner phân biệt số đo đã quan sát với mục tiêu kỳ vọng. Trường
 \texttt{baseline\_metrics} được yêu cầu để trống nếu người dùng chưa cung cấp
@@ -185,7 +250,11 @@ Nếu chưa trùng, LLM sinh một truy vấn tiếng Anh tối đa 300 ký tự
 vào phương pháp, bài toán và cơ chế trong giả thuyết. Người dùng có thể cung
 cấp truy vấn để bỏ qua lần gọi LLM này. Tài liệu được truy xuất bằng
 \texttt{ArxivSearch} trong \texttt{src/execution/arxiv\_search.py}, lấy tối đa
-ba tóm tắt, mỗi tóm tắt tối đa 2\,000 ký tự, không tải PDF. Tác vụ chạy trong
+ba tóm tắt, mỗi tóm tắt tối đa 2\,000 ký tự, không tải PDF. Khi máy chủ
+\texttt{export.arxiv.org} trả lỗi dịch vụ (như HTTP~403/503), tác vụ tự động
+chuyển dự phòng sang truy vấn OpenAlex API chính thức lọc đúng nguồn arXiv
+(\texttt{locations.source.id:S4306400194}) để vẫn thu về tiêu đề, tóm tắt và
+đường dẫn \texttt{arxiv.org/abs/...} thật. Tác vụ chạy trong
 tiến trình riêng với thời hạn mặc định 30 giây, bao gồm thời gian thử lại của
 thư viện; thời hạn này không bao gồm thời gian gọi LLM.
 
@@ -428,14 +497,17 @@ sau khi nhận đầu ra từ LLM:
     \texttt{accepted = false}, \texttt{hypothesis\_confirmed = false}, giới hạn
     điểm tổng thể $\texttt{score} \le 4.0$ và bảo đảm trường
     \texttt{suggested\_next\_steps} không rỗng.
-  \item Khi thí nghiệm chạy thành công nhưng không vượt mốc gốc ($\Delta \le 0$):
-    bắt buộc \texttt{hypothesis\_confirmed = false}, \texttt{accepted = false},
-    giới hạn điểm tổng thể $\texttt{score} \le 5.0$ và bổ sung gợi ý đổi hướng
-    nếu LLM bỏ trống bước tiếp theo.
+  \item Khi thí nghiệm chạy thành công nhưng không vượt mốc gốc ($\Delta \le 0$)
+    và cờ \texttt{enforce\_delta\_guard = true} (mặc định bật ở chế độ
+    \texttt{proposed}, tắt ở \texttt{baseline} 4~tham số thuần): bắt buộc
+    \texttt{hypothesis\_confirmed = false}, \texttt{accepted = false}, giới hạn
+    điểm tổng thể $\texttt{score} \le 5.0$ và bổ sung gợi ý đổi hướng nếu LLM
+    bỏ trống bước tiếp theo.
 \end{itemize}
-Ngoài ra, \texttt{idea\_id} luôn được gắn chặt theo \texttt{result.idea\_id}
-và \texttt{score} được chặn trong đoạn $[0, 10]$ nhằm bảo toàn tính truy xuất
-nguồn gốc.
+Ngoài ra, \texttt{idea\_id} luôn được gắn chặt theo \texttt{result.idea\_id},
+\texttt{score} được chặn trong đoạn $[0, 10]$, và hai điểm thành phần
+\texttt{score\_soundness}, \texttt{score\_novelty} (khi khác 0) được chặn trong
+đoạn $[1, 5]$ nhằm bảo toàn tính nhất quán thang đo.
 
 \paragraph{Phân biệt phản biện và chẩn đoán nguyên nhân}
 

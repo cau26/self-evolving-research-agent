@@ -54,14 +54,14 @@ Các thư mục Python sử dụng namespace packages, không cần `__init__.py
 
 | Thành phần | Trách nhiệm |
 | --- | --- |
-| `agents` | Lập kế hoạch ($G$), sinh ý tưởng ($I_t$), kiểm tra novelty ($L_t$), thí nghiệm ($E_t$), phản biện & chẩn đoán ($R_t, D_t$) |
+| `agents` | Lập kế hoạch ($G$), sinh ý tưởng ($I_t$), kiểm tra novelty ($L_t$), thí nghiệm ($E_t$), phản biện ($R_t$) |
 | `core/schema.py` | Định nghĩa toàn bộ Pydantic v2 contracts cho cả chế độ `baseline` (4 tham số) và `proposed` (8+ tham số) |
-| `core/iteration_manager.py` | Điều phối vòng lặp nghiên cứu, bộ nhớ tích lũy ($M_t$), và điều kiện dừng |
-| `core/selection_strategy.py` | Chọn nút trên cây tìm kiếm và áp dụng toán tử tiến hóa ($\mathcal{O}_t$) |
+| `core/iteration_manager.py` | Điều phối vòng lặp nghiên cứu (`baseline` 4p thuần vs. `proposed` 6p với $M_t, G$, 3 cổng Co-pilot) |
+| `core/selection_strategy.py` | Lọc ứng viên chưa phản biện và ưu tiên `is_novel = true` (kèm nhánh dự phòng) |
 | `core/store.py` | Lưu và đọc lịch sử từng lần chạy xuống `runs/` |
 | `core/budget.py` | Theo dõi giới hạn gọi LLM và số thí nghiệm ($B_t$) |
-| `execution` | Thực thi thí nghiệm an toàn (`sandbox_runner.py`) và truy vấn tài liệu (`arxiv_search.py`) |
-| `llm` | Giao diện chung để gọi mô hình ngôn ngữ qua LangChain |
+| `execution` | Thực thi thí nghiệm trong subprocess có timeout (`sandbox_runner.py`) và truy vấn tài liệu (`arxiv_search.py`) |
+| `llm` | Giao diện chung để gọi mô hình ngôn ngữ qua LangChain (REST, tự chờ 429/503, fallback `json_mode`) |
 | `benchmarks` | Codebase baseline cho Fashion-MNIST và Toy Diffusion 2D |
 | `runs` | Kết quả, checkpoint, logs và artifacts sinh ra khi chạy |
 
@@ -69,17 +69,19 @@ Các thư mục Python sử dụng namespace packages, không cần `__init__.py
 
 ```mermaid
 flowchart TD
-    Req(["Research Request"]) --> Planner["Planner<br/>(Goal & Baseline G)"]
-    Planner --> IdeaGen["Idea Generator<br/>(Hypothesis It)"]
-    IdeaGen --> Gate1{{"Co-pilot Gate 1<br/>Approve Hypothesis?"}}
-    Gate1 -->|Yes| Novelty["Novelty Checker<br/>(arXiv Abstracts Lt)"]
-    Novelty --> ExpAgent["Experiment Agent<br/>(Code Edit + Self-Repair <= 3)"]
+    Req(["Research Request"]) --> Planner["Planner<br/>(ResearchPlan; +B0/G in proposed)"]
+    Planner --> IdeaGen["Idea Generator<br/>(N Hypotheses It)"]
+    IdeaGen --> Novelty["Novelty Checker (xN)<br/>(arXiv Abstracts Lt)"]
+    Novelty --> Gate1{{"Co-pilot Gate 1<br/>Approve Hypothesis?"}}
+    Gate1 -->|Yes| Select["Selection Strategy<br/>(novelty_first / fallback -> It*)"]
+    Select --> ExpAgent["Experiment Agent<br/>(Code Edit + Self-Repair <= 3)"]
     ExpAgent --> Sandbox["Sandbox Runner<br/>(Subprocess 120s -> Et)"]
-    Sandbox --> Review["Review Agent<br/>(Critique Rt + Diagnosis Dt)"]
+    Sandbox --> Gate2{{"Co-pilot Gate 2<br/>Approve Experiment?"}}
+    Gate2 -->|Yes| Review["Review Agent<br/>(Critique Rt; Delta Guard in proposed)"]
     Review --> Gate3{{"Co-pilot Gate 3<br/>Human Steering?"}}
-    Gate3 --> Store[("Store & Memory Mt<br/>TreeNode JSON in runs/")]
+    Gate3 --> Store[("Store & Memory Mt<br/>iteration_XXX.json in runs/")]
     Store --> IterMgr{"Iteration Manager<br/>Continue / Stop?"}
-    IterMgr -->|"Baseline: f(It, Lt, Et, Rt)<br/>Proposed: f(It, Lt, Et, R, M, G, D, O)"| IdeaGen
+    IterMgr -->|"Baseline (4p): Markov-1<br/>Proposed (6p): M_t + G + notes"| IdeaGen
     IterMgr -->|Budget / Max Iter| Done(["Final Best Solution & Report"])
 ```
 
@@ -112,8 +114,7 @@ GOOGLE_API_KEY=khóa_gemini
 LLM_MODEL=gemini-flash-lite-latest
 ```
 
-`gemini-3.8-flash` trên hạn mức miễn phí chỉ có 20 lời gọi `generateContent`
-mỗi ngày. `gemini-flash-lite-latest` có trần riêng, khoảng 15 lời gọi mỗi phút.
+`gemini-flash-lite-latest` là mô hình mặc định trong `LLMClient` và `.env.example` (giới hạn miễn phí khoảng 15 lời gọi mỗi phút, tự động chờ khi chạm RPM).
 
 ### Baseline viết tay
 
@@ -136,12 +137,13 @@ python -m src.main --help
 python -m src.main --request "Improve the reduced Fashion-MNIST classifier so test accuracy rises above the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3
 ```
 
-Log nằm trong `runs/`. Thêm `--run-dir runs/e2e_fmnist_baseline` để ghi vào
-một thư mục riêng. Thêm `--interactive` nếu muốn dừng ở cổng duyệt của co-pilot.
-`--loop-mode proposed` chạy vòng có bộ nhớ tích lũy trong mã. Lần đo trong báo cáo chỉ dùng `baseline`.
+Log nằm trong `runs/`. Thêm `--run-dir runs/eval_base4p_fmnist_3` để ghi vào
+một thư mục riêng. Thêm `--interactive` nếu muốn dừng ở ba cổng duyệt Co-pilot
+(Gate 1--3). Dùng `--loop-mode baseline` (4 tham số thuần) hoặc
+`--loop-mode proposed` (6 tham số có bộ nhớ $M_t$, neo $G$ và khóa cứng $\Delta$).
 
-Lần đo trong báo cáo dùng một ý tưởng mỗi vòng để khỏi chạm trần 20 lời gọi
-mỗi ngày:
+Ví dụ chạy với 1 ý tưởng mỗi vòng (`configs/e2e_fmnist_baseline.yaml`) hoặc 3 ý
+tưởng mỗi vòng (`configs/e2e_fmnist_multi.yaml`):
 
 ```powershell
 python -m src.main --config configs/e2e_fmnist_baseline.yaml --request "Improve the reduced Fashion-MNIST classifier so test accuracy rises above the seed-0 baseline while staying inside the sandbox time limit." --loop-mode baseline --max-iterations 3 --run-dir runs/e2e_fmnist_baseline

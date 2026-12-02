@@ -156,8 +156,16 @@ class IterationManager:
         print(f"\n[Co-pilot {gate_name}] Iteration {context.get('iteration')}:")
         if gate_name == "gate_1_hypothesis":
             ideas: list[ResearchIdea] = context.get("ideas", [])
+            novelties: list[NoveltyAssessment] = context.get("novelty_assessments", [])
+            nov_by_id = {n.idea_id: n for n in novelties}
             for idx, idea in enumerate(ideas, start=1):
-                print(f"  {idx}. {idea.id}: {idea.title}")
+                nov = nov_by_id.get(idea.id)
+                nov_tag = f" [is_novel={nov.is_novel}]" if nov is not None else ""
+                print(f"  {idx}. {idea.id}: {idea.title}{nov_tag}")
+                if idea.hypothesis:
+                    print(f"     hypothesis: {idea.hypothesis}")
+                if idea.observable_prediction:
+                    print(f"     prediction: {idea.observable_prediction}")
             prompt_msg = "Approve and proceed to experiment? [y/N]: "
         elif gate_name == "gate_2_experiment":
             result: Optional[ExperimentResult] = context.get("result")

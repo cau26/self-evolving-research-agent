@@ -22,7 +22,7 @@
 \begin{itemize}[itemsep=2pt,topsep=3pt]
     \item \textbf{An toàn thực thi (Sandbox Isolation):} Mã nguồn do LLM sinh ra không được phép ghi đè mã gốc của bài toán chuẩn; mỗi thí nghiệm chạy trong thư mục riêng, có giới hạn thời gian chạy (mặc định 120~giây) và bắt mọi ngoại lệ để không làm sập vòng lặp chính.
     \item \textbf{Khả năng tái lập (Reproducibility):} Cố định hạt giống ngẫu nhiên cho bài toán chuẩn, lưu đầy đủ bản khác biệt mã nguồn (unified diff), cấu hình chạy, nhật ký thực thi và bản ghi JSON của từng vòng lặp.
-    \item \textbf{Tiết kiệm chi phí (Cost Efficiency):} Giao tiếp LLM thông qua lớp trừu tượng dùng chung cho phép chuyển đổi linh hoạt các mô hình nhẹ/chi phí thấp (như Gemini~3.8~Flash, Gemini~4~Neon/Hydrogen, DeepSeek hoặc các mô hình mã nguồn mở chạy cục bộ qua Ollama), đồng thời kiểm soát số lần gọi LLM, số lượt truy vấn arXiv và số lần tự sửa lỗi.
+    \item \textbf{Tiết kiệm chi phí (Cost Efficiency):} Giao tiếp LLM thông qua lớp trừu tượng dùng chung cho phép chuyển đổi linh hoạt các mô hình nhẹ/chi phí thấp (như dòng Gemini~Flash-Lite, DeepSeek hoặc các mô hình mã nguồn mở chạy cục bộ qua Ollama), đồng thời kiểm soát số lần gọi LLM, số lượt truy vấn arXiv và số lần tự sửa lỗi.
     \item \textbf{Tính mô-đun (Modularity):} Tách biệt hoàn toàn các tác tử thông qua lược đồ dữ liệu chuẩn hóa (Pydantic v2), giúp thay thế hoặc nâng cấp từng thành phần (ví dụ nâng cấp chiến lược chọn nút hoặc chuyển Sandbox sang Docker) mà không phá vỡ giao diện chung.
 \end{itemize}
 
@@ -84,7 +84,7 @@ trong đó $I_t$ là giả thuyết ở vòng $t$, $L_t$ là tri thức đối c
     \item \textbf{Đánh đồng lỗi mã nguồn với giả thuyết sai:} Khi $E_t$ thất bại do lỗi cú pháp hoặc thiếu thư viện, hàm cập nhật ngắn hạn dễ kết luận nhầm rằng ý tưởng $I_t$ sai và vứt bỏ một giả thuyết tốt.
 \end{enumerate}
 
-Trong bản cài đặt ĐACN, chế độ \texttt{baseline} hiện thực đúng hành vi Markov bậc~1 của công thức~(\ref{eq:baseline-loop}): từ vòng $t \ge 2$, bộ điều phối gắn tóm tắt $(I_{t-1}^*, E_{t-1}, R_{t-1}, \Delta_{t-1})$ của đúng vòng ngay trước đó vào ngữ cảnh của \texttt{IdeaGenerator} mà không sử dụng bộ nhớ tích lũy dài hạn $M_t$.
+Trong bản cài đặt ĐACN, chế độ \texttt{baseline} hiện thực đúng hành vi bốn tham số thuần của công thức~(\ref{eq:baseline-loop}): từ vòng $t \ge 2$, bộ điều phối chỉ gắn tóm tắt Markov bậc~1 $(I_{t-1}^*, E_{t-1}, R_{t-1})$ của đúng vòng ngay trước đó vào ngữ cảnh của \texttt{IdeaGenerator}, không tự nạp mốc gốc $B_0$ hay tóm tắt mã nguồn ($G$), không sử dụng bộ nhớ tích lũy $M_t$, và để \texttt{ReviewAgent} chấm điểm tự do bằng LLM (không áp dụng chốt khóa cứng $\Delta \le 0$).
 
 \subsubsection{Proposed Self-Evolving Formulation (8+ Parameters)}
 Để khắc phục trực tiếp ba sai lệch trên, nhóm đề xuất mở rộng hàm cập nhật ý tưởng lên tám tham số chính (cùng giao diện ngân sách dự phòng $B_t$):
@@ -119,7 +119,7 @@ $B_t$ & Trạng thái ngân sách & Giao diện theo dõi số vòng lặp còn 
 \end{tabularx}
 \end{table}
 
-Về lộ trình hiện thực hai giai đoạn: trong ĐACN, lược đồ dữ liệu cho cả công thức~(\ref{eq:baseline-loop}) và~(\ref{eq:proposed-loop}) đã được thiết kế thống nhất. Nhóm đã chạy kiểm chứng End-to-End trên cả Fashion-MNIST thu gọn và Toy Diffusion~2D cho chế độ \texttt{baseline} (Markov bậc~1) và chế độ \texttt{proposed} bản rút gọn (kích hoạt bộ nhớ tích lũy $M_t$, mỏ neo mục tiêu $G$ và ba cổng Co-pilot). Riêng phiên bản \texttt{proposed} đầy đủ tám tham số (kích hoạt chẩn đoán nguyên nhân $D_t$, toán tử tìm kiếm cây $\mathcal{O}_t$, hạch toán chi phí USD $B_t$), thực nghiệm đối sánh quy mô lớn đa hạt giống và triển khai Docker trên Cloud GPU chưa được thực thi ở ĐACN và thuộc phạm vi ĐATN.
+Về lộ trình hiện thực hai giai đoạn: trong ĐACN, lược đồ dữ liệu cho cả công thức~(\ref{eq:baseline-loop}) và~(\ref{eq:proposed-loop}) đã được thiết kế thống nhất. Ở giai đoạn 1 (ĐACN), nhóm hiện thực và đối chứng trực tiếp chế độ \texttt{baseline} bốn tham số thuần ($I_t, L_t, E_t, R_t$) với chế độ \texttt{proposed} sáu tham số ($I_t, L_t, E_t, R_t, M_t, G$ cùng bộ đếm cuộc gọi $B_t$ và ba cổng Co-pilot). Riêng hai tham số còn lại của phiên bản đầy đủ là chẩn đoán nguyên nhân ($D_t$) và toán tử tìm kiếm cây ($\mathcal{O}_t$), cùng hạch toán chi phí USD thực tế ($B_t$), thực nghiệm đa hạt giống quy mô lớn và đóng gói Docker trên Cloud GPU thuộc giai đoạn 2 (ĐATN).
 
 % ===========================================================================
 \subsection{\textbf{System Design}}
@@ -173,7 +173,7 @@ Co-pilot Gates (Gates 1--3) & Điểm dừng duyệt giả thuyết, duyệt mã
 
     \item \textbf{Khối Phản biện và Chẩn đoán:}
     \begin{itemize}[itemsep=1pt,topsep=2pt]
-        \item \emph{Review Agent:} Đánh giá kết quả thực nghiệm dựa trên bằng chứng đo được, xuất điểm tổng thể $[0, 10]$, điểm vững chắc, điểm mới, cờ xác nhận giả thuyết và gợi ý bước tiếp theo (\texttt{Review} $R_t$). Khi thí nghiệm thất bại (\texttt{success = false}), hệ thống cưỡng chế hạ điểm $\le 4.0$ và không cho phép chấp thuận.
+        \item \emph{Review Agent:} Đánh giá kết quả thực nghiệm dựa trên bằng chứng đo được (kèm \texttt{diff\_patch} và khối đối sánh mốc gốc $B_0, \Delta$), xuất điểm tổng thể $[0, 10]$, điểm vững chắc, điểm mới, cờ xác nhận giả thuyết và gợi ý bước tiếp theo (\texttt{Review} $R_t$). Khi thí nghiệm thất bại (\texttt{success = false}), hệ thống cưỡng chế hạ điểm $\le 4.0$ và không cho phép chấp thuận; ở chế độ \texttt{proposed}, hệ thống cưỡng chế thêm $\texttt{score} \le 5.0$, \texttt{accepted = false} và \texttt{hypothesis\_confirmed = false} khi $\Delta \le 0$ (còn chế độ \texttt{baseline} để LLM chấm tự do).
         \item \emph{Causal Diagnosis (thiết kế cho ĐATN):} Phân loại nguyên nhân gốc rễ $D_t$ để quyết định sửa code (\texttt{DEBUG\_CODE}), tinh chỉnh tham số (\texttt{RETRAIN\_SAME\_HYPOTHESIS}), biến đổi giả thuyết (\texttt{MUTATE\_HYPOTHESIS}) hoặc quay lui (\texttt{BACKTRACK\_TO\_PARENT}).
     \end{itemize}
 
@@ -185,7 +185,7 @@ Co-pilot Gates (Gates 1--3) & Điểm dừng duyệt giả thuyết, duyệt mã
     \end{itemize}
 
     \item \textbf{Ba Điểm kiểm soát Co-pilot (Human Checkpoints):}
-    Hệ thống hỗ trợ chế độ tương tác (\texttt{--interactive}) với ba điểm dừng: \emph{Gate~1} (duyệt giả thuyết và kết quả kiểm tra tính mới trước khi chạy code), \emph{Gate~2} (kiểm tra bản diff mã nguồn thí nghiệm trước khi hoặc sau khi chạy Sandbox), và \emph{Gate~3} (bổ sung nhận xét chuyên gia vào phản biện trước khi sang vòng mới). Ở chế độ chạy tự động hàng loạt, các cổng này được tự động thông qua (\texttt{auto\_approve = true}).
+    Hệ thống hỗ trợ chế độ tương tác (\texttt{--interactive}) với ba điểm dừng: \emph{Gate~1} (duyệt giả thuyết trước khi chạy thí nghiệm), \emph{Gate~2} (kiểm tra kết quả thực thi, số đo và bản diff mã nguồn \emph{sau khi} chạy Sandbox, trước khi gọi Review Agent), và \emph{Gate~3} (xem điểm phản biện và bổ sung ghi chú định hướng \texttt{steering\_notes} trước khi sang vòng mới). Ở chế độ chạy tự động hàng loạt, các cổng này được tự động thông qua (\texttt{auto\_approve = true}).
 \end{enumerate}
 
 \subsubsection{Data Flow, Node Lifecycle, and Unified Data Contracts}
@@ -200,13 +200,13 @@ Hình~\ref{fig:data-flow-loop} trực quan hóa luồng dữ liệu khép kín q
 
 Trong một vòng lặp điển hình $t$, luồng dữ liệu di chuyển tuần tự qua các hợp đồng dữ liệu Pydantic v2 như sau:
 \begin{enumerate}[itemsep=1pt,topsep=2pt]
-    \item Yêu cầu đầu vào $\xrightarrow{\text{Planner}}$ \texttt{ResearchPlan} ($G$).
-    \item \texttt{ResearchPlan} (kèm tóm tắt $M_{t-1}$ nếu ở chế độ \texttt{proposed}) $\xrightarrow{\text{IdeaGenerator}}$ danh sách \texttt{ResearchIdea} ($I_t$).
+    \item Yêu cầu đầu vào $\xrightarrow{\text{Planner}}$ \texttt{ResearchPlan} (nạp thêm $B_0$ và cấu hình gốc thành $G$ nếu ở chế độ \texttt{proposed}).
+    \item \texttt{ResearchPlan} (kèm tóm tắt $M_{t-1}$ nếu ở chế độ \texttt{proposed}, hoặc phản hồi Markov-1 ở chế độ \texttt{baseline}) $\xrightarrow{\text{IdeaGenerator}}$ danh sách \texttt{ResearchIdea} ($I_t$).
     \item Từng \texttt{ResearchIdea} $\xrightarrow{\text{NoveltyChecker}}$ \texttt{NoveltyAssessment} ($L_t$).
-    \item \emph{[Co-pilot Gate 1]} $\xrightarrow{\text{SelectionStrategy}}$ ý tưởng được chọn $I_t^*$.
+    \item \emph{[Co-pilot Gate~1]} $\xrightarrow{\text{SelectionStrategy}}$ ý tưởng được chọn $I_t^*$.
     \item $(I_t^*, \text{mã gốc})$ $\xrightarrow{\text{ExperimentAgent + Sandbox}}$ \texttt{ExperimentResult} ($E_t$).
-    \item $(E_t, I_t^*, G)$ $\xrightarrow{\text{ReviewAgent}}$ \texttt{Review} ($R_t$).
-    \item Cập nhật \texttt{CumulativeMemory} ($M_t$), đóng gói \texttt{IterationRecord} và ghi xuống đĩa qua \texttt{Store}.
+    \item \emph{[Co-pilot Gate~2]} $\rightarrow$ $(E_t, I_t^*, G)$ $\xrightarrow{\text{ReviewAgent}}$ \texttt{Review} ($R_t$).
+    \item \emph{[Co-pilot Gate~3]} $\rightarrow$ Cập nhật \texttt{CumulativeMemory} ($M_t$ ở chế độ \texttt{proposed}), đóng gói \texttt{IterationRecord} và ghi xuống đĩa qua \texttt{Store}.
 \end{enumerate}
 
 Khi mở rộng sang tìm kiếm cây, mỗi phiên bản thử nghiệm được biểu diễn bằng một nút \texttt{TreeNode} có trạng thái vòng đời chuyển đổi tuần tự: \texttt{PENDING} (vừa sinh ý tưởng) $\rightarrow$ \texttt{RUNNING} (đang chạy trong Sandbox) $\rightarrow$ \texttt{COMPLETED} (chạy xong và có số đo hợp lệ) hoặc \texttt{BUGGY} (lỗi thực thi sau $K$ lần sửa) hoặc \texttt{ABANDONED} (bị loại bởi Co-pilot hoặc quay lui). Nhờ bộ lược đồ thống nhất trong \texttt{src/core/schema.py}, toàn bộ dữ liệu trao đổi giữa các tác tử đều được kiểm tra kiểu tự động, loại bỏ hoàn toàn lỗi phân tích chuỗi thủ công.
