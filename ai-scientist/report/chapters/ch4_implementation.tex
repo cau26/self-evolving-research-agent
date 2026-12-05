@@ -8,13 +8,13 @@
 \label{sec:impl-stack}
 
 \subsubsection{Technology Stack}
-Hệ thống được phát triển trên nền tảng Python (từ phiên bản 3.10 trở lên) với các thư viện chính được quản lý trong tệp \texttt{requirements.txt}:
+Hệ thống được phát triển trên nền tảng Python~3.10+ với các thư viện chính được quản lý trong tệp \texttt{requirements.txt}:
 \begin{itemize}[itemsep=2pt,topsep=3pt]
-    \item \textbf{Khung điều phối LLM và đầu ra có cấu trúc:} \texttt{langchain} ($\ge 0.3.0$), \\
-    \texttt{langchain-google-genai} ($\ge 2.0.0$), \texttt{langchain-openai} ($\ge 0.2.0$), \\
-    \texttt{langchain-community} và \texttt{pydantic} ($\ge 2.0$) để ép kiểu đầu ra JSON tự động.
-    \item \textbf{Truy xuất tài liệu và thực nghiệm học máy:} \texttt{arxiv} ($\ge 2.1$) cho tra cứu tóm tắt bài báo khoa học; \texttt{PyTorch} cho cài đặt và huấn luyện hai bài toán chuẩn trên CPU.
-    \item \textbf{Quản lý cấu hình:} \texttt{PyYAML} ($\ge 6.0$) và \texttt{python-dotenv} để tách biệt tham số thí nghiệm, cấu hình mô hình và khóa API khỏi mã nguồn.
+    \item \textbf{Khung điều phối LLM và đầu ra có cấu trúc:} \texttt{langchain}~0.3+, \\
+    \texttt{langchain-google-genai}~2.0+, \texttt{langchain-openai}~0.2+, \\
+    \texttt{langchain-community} và \texttt{pydantic}~2.0+ để ép kiểu đầu ra JSON tự động.
+    \item \textbf{Truy xuất tài liệu và thực nghiệm học máy:} \texttt{arxiv}~2.1+ phục vụ tra cứu tóm tắt bài báo khoa học. Thư viện \texttt{PyTorch} được dùng để cài đặt và huấn luyện hai bài toán chuẩn trên CPU.
+    \item \textbf{Quản lý cấu hình:} \texttt{PyYAML}~6.0+ và \texttt{python-dotenv} để tách biệt tham số thí nghiệm, cấu hình mô hình và khóa API khỏi mã nguồn.
 \end{itemize}
 
 \subsubsection{Repository Structure and Configuration Management}
@@ -43,7 +43,7 @@ Cấu trúc thư mục mã nguồn trong \texttt{ai-scientist/} được tổ ch
 \end{tabularx}
 \end{table}
 
-Hai tệp YAML cho phép thay đổi chế độ vòng lặp (\texttt{loop\_mode: baseline} hoặc \texttt{proposed}), bài toán chuẩn (\texttt{template\_dir}), giới hạn thời gian sandbox (`120`~giây), ngân sách tối đa và mô hình LLM cho từng tác tử mà không cần chỉnh sửa mã nguồn Python.
+Hai tệp YAML cho phép thay đổi chế độ vòng lặp (\texttt{loop\_mode: baseline}, \texttt{proposed}), bài toán chuẩn (\texttt{template\_dir}), giới hạn thời gian sandbox 120~giây, ngân sách tối đa và mô hình LLM cho từng tác tử mà không cần chỉnh sửa mã nguồn Python.
 
 \subsection{\textbf{Core Infrastructure and Shared LLM Client}}
 \label{sec:impl-core}
@@ -51,24 +51,26 @@ Hai tệp YAML cho phép thay đổi chế độ vòng lặp (\texttt{loop\_mode
 \subsubsection{Unified Pydantic v2 Data Contracts}
 Tệp \texttt{src/core/schema.py} định nghĩa 12~lược đồ Pydantic~v2 dùng chung cho toàn hệ thống, bảo đảm tính tương thích trực tiếp với cơ chế \texttt{with\_structured\_output} của LangChain và khả năng tuần tự hóa JSON:
 \begin{itemize}[itemsep=1pt,topsep=2pt]
-    \item \textbf{Luồng cơ sở (4~tham số):} \texttt{ResearchPlan}~($G$), \texttt{ResearchIdea}~($I_t$), \\
-    \texttt{NoveltyAssessment}~($L_t$), \texttt{ExperimentResult}~($E_t$) và \texttt{Review}~($R_t$).
-    \item \textbf{Luồng tự tiến hóa 8+~tham số và quản lý cây:} \texttt{CumulativeMemory} ($M_t$), \texttt{CausalDiagnosis} ($D_t$), \texttt{EvolutionOperator} ($\mathcal{O}_t$), \texttt{BudgetState} ($B_t$), \texttt{HumanFeedback} (Gates~1--3), \texttt{TreeNode} và \texttt{IterationRecord}.
+    \item \textbf{Lược đồ vòng lặp cơ sở:} \texttt{ResearchPlan} (kế hoạch chung), \texttt{ResearchIdea}~($I$), \\
+    \texttt{NoveltyAssessment}~($L$), \texttt{ExperimentResult}~($E$) và \texttt{Review}~($R$).
+    \item \textbf{Lược đồ vòng lặp cải tiến và quản lý cây:} bổ sung mốc tham chiếu gốc ($G$) trong \texttt{ResearchPlan}, cùng \texttt{CumulativeMemory} ($M$), \texttt{CausalDiagnosis} ($D$), \texttt{EvolutionOperator} ($\mathcal{O}$), \texttt{BudgetState} ($B$), \texttt{HumanFeedback} (Gate~1, Gate~2, Gate~3), \texttt{TreeNode} và \texttt{IterationRecord}.
 \end{itemize}
 
 \subsubsection{Shared Multi-Provider LLM Client}
-Lớp \texttt{LLMClient} trong \texttt{src/llm/client.py} cung cấp hai phương thức thống nhất là \texttt{complete()} (trả văn bản cho sinh mã nguồn) và \texttt{structured()} (trả đối tượng Pydantic đã xác thực, có cơ chế tự động fallback sang \texttt{json\_mode} khi gặp \texttt{None} hoặc \texttt{ValidationError}). Tên mô hình được phân giải theo thứ tự ưu tiên: tham số truyền trực tiếp $\rightarrow$ cấu hình riêng của tác tử trong \texttt{models.yaml} $\rightarrow$ cấu hình mặc định $\rightarrow$ biến môi trường \texttt{LLM\_MODEL} $\rightarrow$ giá trị dự phòng (\texttt{gemini-flash-lite-latest}); nhà cung cấp được suy luận từ trường \texttt{provider} trong YAML hoặc tiền tố tên mô hình. Lớp này hỗ trợ cả \texttt{ChatGoogleGenerativeAI} (giao thức REST, timeout `300s`, tự đợi giới hạn RPM \texttt{429}/\texttt{TooManyRequests} và lỗi quá tải `503`) lẫn \texttt{ChatOpenAI} (tương thích OpenAI, DeepSeek và máy chủ Ollama cục bộ), đồng thời tự tăng biến đếm \texttt{call\_count}.
+Lớp \texttt{LLMClient} trong \texttt{src/llm/client.py} cung cấp hai phương thức thống nhất. Phương thức \texttt{complete()} trả về văn bản thuần phục vụ bước sinh mã nguồn, còn phương thức \texttt{structured()} trả về đối tượng Pydantic đã xác thực và tự động chuyển dự phòng sang \texttt{json\_mode} khi gặp kết quả \texttt{None} hoặc lỗi \texttt{ValidationError}.
+
+Tên mô hình được phân giải theo thứ tự ưu tiên giảm dần: tham số truyền trực tiếp, cấu hình riêng của tác tử trong \texttt{models.yaml}, cấu hình mặc định, biến môi trường \texttt{LLM\_MODEL}, và cuối cùng là giá trị dự phòng \texttt{gemini-flash-lite-latest}. Nhà cung cấp được suy luận từ trường \texttt{provider} trong YAML hoặc tiền tố tên mô hình. Lớp này hỗ trợ đồng thời \texttt{ChatGoogleGenerativeAI} qua giao thức REST với thời hạn 300~giây, tự động chờ khi gặp giới hạn tốc độ HTTP~429 (\texttt{TooManyRequests}) hoặc lỗi quá tải HTTP~503, và \texttt{ChatOpenAI} tương thích OpenAI, DeepSeek cũng như máy chủ Ollama cục bộ. Mọi lượt gọi thành công đều tự động tăng bộ đếm \texttt{call\_count}.
 
 \subsubsection{Core Orchestrator and CLI}
 Bộ điều phối vòng lặp được hiện thực qua bốn thành phần trong \texttt{src/core/} và điểm vào \texttt{src/main.py}:
 \begin{itemize}[itemsep=1pt,topsep=2pt]
-    \item \textbf{\texttt{Budget} (\texttt{budget.py}):} Theo dõi ngưỡng gọi LLM (\texttt{llm\_calls\_used}) và số lần thí nghiệm (\texttt{experiments\_used}), hỗ trợ đồng bộ trực tiếp với \texttt{LLMClient.call\_count} qua \texttt{sync\_llm\_calls()} và ghi các bộ đếm vào \texttt{BudgetState}; số lượt truy vấn arXiv được đọc từ \texttt{novelty\_assessments[].queries\_used}.
-    \item \textbf{\texttt{Store} (\texttt{store.py}):} Lưu bền vững từng vòng lặp thành tệp \texttt{iteration\_XXX.json} trong thư mục \texttt{runs/} và đọc lại lịch sử theo đúng thứ tự chỉ số vòng lặp (cùng cung cấp hàm \texttt{save\_tree\_node()} đã kiểm thử đơn vị).
-    \item \textbf{\texttt{SelectionStrategy} (\texttt{selection\_strategy.py}):} Đọc chế độ lựa chọn (\texttt{novelty\_first} hoặc \texttt{highest\_score}) từ cấu hình YAML. Bộ lọc loại bỏ các ý tưởng đã có trong lịch sử phản biện, ưu tiên nhóm \texttt{is\_novel = true}, và dùng nhánh dự phòng lấy lại toàn bộ ứng viên chưa chạy nếu không có ứng viên nào đạt \texttt{is\_novel = true}. Ở chế độ \texttt{highest\_score}, danh sách được sắp ưu tiên các ứng viên có đầy đủ cả \texttt{observable\_prediction} và \texttt{code\_changes\_plan} (khi mọi ứng viên từ \texttt{IdeaGenerator} đều đầy đủ hai trường này, kết quả chọn tương đương \texttt{novelty\_first}).
-    \item \textbf{\texttt{IterationManager} (\texttt{iteration\_manager.py}):} Điều phối toàn bộ chu trình khép kín như Thuật toán~\ref{alg:orchestrator}, gán \texttt{iteration} và \texttt{parent\_idea\_id} cho các vòng $t \ge 2$, tách biệt thư mục thực thi (\texttt{iter\_XXX\_idea\_id}), và hỗ trợ ba điểm kiểm soát Co-pilot khi bật \texttt{--interactive} (kiểm tra hợp lệ nhập liệu \texttt{[y/N]}: Gate~1 hiển thị mã, tiêu đề, trạng thái \texttt{is\_novel}, giả thuyết và dự đoán định lượng; Gate~2 dừng \emph{sau khi} Sandbox chạy xong để hiển thị số đo và bản diff; Gate~3 hiển thị điểm phản biện, ghi nhận \texttt{human\_feedback}/\texttt{steering\_notes} rồi tiếp tục vòng kế tiếp). Hệ thống tách rạch ròi hai chế độ:
+    \item \textbf{\texttt{Budget} (\texttt{budget.py}):} Theo dõi ngưỡng gọi LLM (\texttt{llm\_calls\_used}) và số lần thí nghiệm (\texttt{experiments\_used}), hỗ trợ đồng bộ trực tiếp với \texttt{LLMClient.call\_count} qua \texttt{sync\_llm\_calls()} và ghi các bộ đếm vào \texttt{BudgetState}. Số lượt truy vấn arXiv được đọc từ \texttt{novelty\_assessments[].queries\_used}.
+    \item \textbf{\texttt{Store} (\texttt{store.py}):} Lưu bền vững từng vòng lặp thành tệp \texttt{iteration\_XXX.json} trong thư mục \texttt{runs/} và đọc lại các bản ghi vòng lặp theo đúng thứ tự chỉ số, đồng thời cung cấp hàm \texttt{save\_tree\_node()} đã kiểm chứng bằng unit test.
+    \item \textbf{\texttt{SelectionStrategy} (\texttt{selection\_strategy.py}):} Đọc chế độ lựa chọn (\texttt{novelty\_first}, \texttt{highest\_score}) từ cấu hình YAML. Bộ lọc loại bỏ các ý tưởng đã có trong các phản biện trước đó, ưu tiên nhóm được đánh giá là mới (\texttt{is\_novel = true}), và dùng nhánh dự phòng lấy lại toàn bộ ứng viên chưa chạy nếu không có ứng viên nào được đánh giá là mới. Ở chế độ \texttt{highest\_score}, danh sách được sắp ưu tiên các ứng viên có đầy đủ cả \texttt{observable\_prediction} và \texttt{code\_changes\_plan}. Khi mọi ứng viên từ \texttt{IdeaGenerator} đều đầy đủ hai trường này, kết quả chọn tương đương \texttt{novelty\_first}.
+    \item \textbf{\texttt{IterationManager} (\texttt{iteration\_manager.py}):} Điều phối toàn bộ chu trình khép kín như Thuật toán~\ref{alg:orchestrator}, gán \texttt{iteration} và \texttt{parent\_idea\_id} cho các vòng sau, tách biệt thư mục thực thi theo từng ý tưởng (\texttt{iter\_XXX\_idea\_id}), và hỗ trợ ba cổng kiểm soát của chế độ Co-pilot khi bật \texttt{--interactive} kèm kiểm tra hợp lệ đầu vào \texttt{[y/N]}. Cụ thể, Gate~1 hiển thị mã định danh, tiêu đề, trạng thái \texttt{is\_novel}, giả thuyết và dự đoán định lượng để người dùng duyệt. Gate~2 dừng ngay sau khi Sandbox Runner chạy xong để hiển thị số đo và bản vá mã nguồn. Gate~3 hiển thị kết quả phản biện và ghi nhận ghi chú điều hướng (\texttt{steering\_notes}) trước khi sang vòng kế tiếp. Hệ thống tách rạch ròi hai chế độ:
     \begin{itemize}[itemsep=1pt,topsep=1pt]
-        \item \texttt{baseline} (4~tham số thuần): không tự nạp mốc gốc $B_0$/AST mã nguồn ($G$), không dùng $M_t$, chỉ gắn phản hồi Markov bậc~1 $(I_{t-1}^*, E_{t-1}, R_{t-1})$ (cùng ghi chú Co-pilot gần nhất nếu chạy tương tác), và truyền \texttt{enforce\_delta\_guard = false} cho \texttt{ReviewAgent}.
-        \item \texttt{proposed} (6~tham số): tự nạp $B_0$ và cấu hình gốc ($G$), cập nhật \texttt{CumulativeMemory} ($M_t$) chỉ ghi \texttt{verified\_insights} khi $\Delta > 0$ (các trường hợp \texttt{success = false} hoặc $\Delta \le 0$ đều được ghi vào \texttt{failed\_hypotheses}/\texttt{dead\_ends}), và truyền \texttt{enforce\_delta\_guard = true}.
+        \item \texttt{baseline} (vòng lặp cơ sở 4~tham số): không tự nạp mốc tham chiếu gốc $B_0$ hay tóm tắt mã nguồn ($G$), không dùng bộ nhớ tích lũy ($M$), chỉ gắn phản hồi Markov bậc~1 của đúng vòng liền trước kèm ghi chú Co-pilot gần nhất nếu chạy tương tác, và truyền \texttt{enforce\_delta\_guard = false} cho \texttt{ReviewAgent}.
+        \item \texttt{proposed} (vòng lặp đề xuất 6~tham số): tự nạp $B_0$ và cấu hình gốc ($G$), cập nhật \texttt{CumulativeMemory} ($M$) sao cho chỉ ghi \texttt{verified\_insights} khi $\Delta > 0$, còn mọi trường hợp \texttt{success = false} hoặc $\Delta \le 0$ đều được ghi vào \texttt{failed\_hypotheses}/\texttt{dead\_ends}, đồng thời truyền \texttt{enforce\_delta\_guard = true}.
     \end{itemize}
 \end{itemize}
 
@@ -88,7 +90,7 @@ Bộ điều phối vòng lặp được hiện thực qua bốn thành phần t
   \If{$\texttt{loop\_mode} = \texttt{proposed}$}
     \State $P_t \gets \textsc{AttachMemory}(P, M, \text{notes})$
   \Else
-    \State $P_t \gets \textsc{AttachLastIteration}(P, I_{t-1}^*, E_{t-1}, R_{t-1}, \text{notes}[-1])$ \Comment{Markov-1}
+    \State $P_t \gets \textsc{AttachLastIteration}(P, I_{t-1}^*, E_{t-1}, R_{t-1}, \text{notes}[-1])$ \Comment{Chỉ truyền vòng liền trước (tính Markov)}
   \EndIf
   \State $\mathcal{I}_t \gets \textsc{AssignLineage}(\textsc{IdeaGenerator.Run}(P_t, N), t, I_{t-1}^*)$; $B.\textsc{SyncLLMCalls}()$
   \State $\mathcal{L}_t \gets [\textsc{NoveltyChecker.Run}(i, \text{history}) \;\textbf{for}\; i \in \mathcal{I}_t]$; $B.\textsc{SyncLLMCalls}()$
@@ -98,7 +100,7 @@ Bộ điều phối vòng lặp được hiện thực qua bốn thành phần t
   \State $I_t^* \gets \textsc{SelectionStrategy.Select}(\mathcal{I}_t, \mathcal{L}_t, \text{reviews})$ \Comment{Thuật toán~\ref{alg:selection}}
   \If{$I_t^* = \texttt{null}$ \textbf{or not} $B.\textsc{CanContinue}()$} \textbf{break} \EndIf
   \State $E_t \gets \textsc{ExperimentAgent.Run}(I_t^*, \text{source\_path}, \text{work\_dir})$; $B.\textsc{RecordExp}()$; $B.\textsc{SyncLLMCalls}()$
-  \State $\Delta_t \gets \textsc{ComputeDelta}(E_t, P)$ \Comment{\texttt{null} nếu ở vòng lặp cơ sở}
+  \State $\Delta_t \gets \textsc{ComputeDelta}(E_t, P)$ \Comment{\texttt{null} ở vòng lặp cơ sở}
   \If{\textbf{not} \texttt{auto\_approve} \textbf{and not} \textsc{Gate2Approve}($E_t, \Delta_t$)}
     \State \textsc{Store.Save}(\texttt{IterationRecord} dừng tại Gate~2); \textbf{continue}
   \EndIf
@@ -114,7 +116,16 @@ Bộ điều phối vòng lặp được hiện thực qua bốn thành phần t
 \end{algorithmic}
 \end{algorithm}
 
-Để làm rõ luồng dữ liệu khi sinh nhiều ứng viên mỗi vòng ($N = \texttt{ideas\_per\_iteration} > 1$), Hình~\ref{fig:multi-idea-flow} minh họa quá trình phân nhánh kiểm tra tính mới qua arXiv và lọc ứng viên, còn Thuật toán~\ref{alg:selection} mô tả chính xác logic chọn $I_t^*$ của \texttt{SelectionStrategy}.
+Để trực quan hóa cơ chế tương tác với con người bao trùm lên cả chế độ đơn ý tưởng và chế độ đa ý tưởng, Hình~\ref{fig:copilot-3gates} minh họa luồng đi qua ba cổng kiểm soát Gate~1, Gate~2 và Gate~3 cùng hai nhánh dừng chủ động tương ứng với Thuật toán~\ref{alg:orchestrator}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{copilot_3gates_flow.png}
+\caption{Luồng vận hành chế độ Co-pilot với ba cổng kiểm soát Gate~1, Gate~2 và Gate~3 áp dụng cho cả chế độ đơn ý tưởng và đa ý tưởng.}
+\label{fig:copilot-3gates}
+\end{figure}
+
+Để làm rõ luồng dữ liệu khi sinh nhiều ứng viên mỗi vòng ($N = \texttt{ideas\_per\_iteration} > 1$), Hình~\ref{fig:multi-idea-flow} minh họa quá trình phân nhánh kiểm tra tính mới qua arXiv/OpenAlex và lọc ứng viên, còn Thuật toán~\ref{alg:selection} mô tả chính xác logic chọn $I_t^*$ của \texttt{SelectionStrategy}.
 
 \begin{figure}[htbp]
 \centering
@@ -159,14 +170,14 @@ Bộ điều phối vòng lặp được hiện thực qua bốn thành phần t
 \State $\mathcal{C}_{\text{novel}} \gets [i \in \mathcal{C} \mid \mathcal{L}_t[i.\texttt{id}].\texttt{is\_novel} = \texttt{true}]$
 \State $\mathcal{P} \gets \mathcal{C}_{\text{novel}}$ \textbf{if} $\mathcal{C}_{\text{novel}} \neq \emptyset$ \textbf{else} $\mathcal{C}$ \Comment{Nhánh dự phòng khi tất cả đều \texttt{false}}
 \If{$\texttt{mode} = \texttt{highest\_score}$}
-  \State Sắp xếp ổn định $\mathcal{P}$ giảm dần theo cặp (\texttt{bool(observable\_prediction)}, \texttt{bool(code\_changes\_plan)})
+  \State $\mathcal{P} \gets \textsc{StableSortDesc}(\mathcal{P}, \text{key} = (\text{has\_pred}, \text{has\_code\_plan}))$ \Comment{Ưu tiên đủ dự đoán và kế hoạch mã}
 \EndIf
 \State \Return $\mathcal{P}[0]$
 \end{algorithmic}
 \end{algorithm}
 
 \subsection{\textbf{Reasoning and Execution Agents}}
-\subsubsection{Planner, Idea Generator, and Novelty Checker}
+\subsubsection{Planner, IdeaGenerator, and NoveltyChecker}
 \label{sec:impl-reasoning}
 % Phụ trách: Tuấn
 
@@ -179,53 +190,62 @@ khởi tạo để kiểm thử mà không cần truy cập dịch vụ bên ngo
 
 \paragraph{Planner: từ yêu cầu đến kế hoạch}
 
-Planner trong \texttt{src/agents/planner.py} nhận một chuỗi yêu cầu và trả về
-\texttt{ResearchPlan}, gồm mục tiêu, tên bài toán chuẩn, mốc tham chiếu gốc, hai
-trường tùy chọn \texttt{primary\_metric} và \texttt{primary\_goal} (Planner để
-trống, được \texttt{IterationManager} nạp tự động ở vòng lặp đề xuất \texttt{proposed}),
-các bước thực hiện, ràng buộc và số vòng lặp tối đa. Chương trình từ chối đầu
-vào sai kiểu hoặc rỗng trước khi gọi LLM. Sau khi nhận đầu ra có cấu trúc,
-chương trình kiểm tra mục tiêu và các bước không rỗng, số vòng lặp dương và bài
-toán thuộc một trong hai lựa chọn \texttt{fashion\_mnist},
-\texttt{toy\_diffusion}.
+Planner trong \texttt{src/agents/planner.py} nhận yêu cầu nghiên cứu từ người
+dùng và sinh ra đối tượng \texttt{ResearchPlan} gồm mục tiêu, tên bài toán
+chuẩn, mốc tham chiếu gốc, các bước thực hiện, ràng buộc và số vòng lặp tối đa.
+Hai trường tùy chọn \texttt{primary\_metric} và \texttt{primary\_goal} được
+Planner để trống, sau đó \texttt{IterationManager} sẽ tự động nạp ở vòng lặp đề
+xuất (\texttt{proposed}). Trước khi gọi LLM, chương trình kiểm tra và từ chối
+ngay các đầu vào rỗng hoặc sai kiểu. Sau khi nhận kết quả có cấu trúc, chương
+trình tiếp tục xác thực để bảo đảm mục tiêu và các bước thực hiện không rỗng,
+số vòng lặp phải dương, và tên bài toán thuộc một trong hai bài toán chuẩn là
+\texttt{fashion\_mnist} hoặc \texttt{toy\_diffusion}.
 
-Lời nhắc yêu cầu giữ mục tiêu nghiên cứu, lập kế hoạch tái lập mốc tham chiếu gốc bằng
-hạt giống cố định và so sánh các ý tưởng theo cùng giao thức đánh giá. Khi
-người dùng chưa cung cấp điều kiện chạy, lời nhắc hướng dẫn giả định CPU,
-tối đa 120 giây cho mỗi thí nghiệm, tối đa ba bài báo cho mỗi truy vấn tính mới
-và ba vòng lặp. Các điều kiện này là nội dung của kế hoạch; việc giám sát khi
-chạy thuộc bộ điều phối và Sandbox Runner.
+Để bảo đảm mọi ý tưởng ở các vòng sau đều được đánh giá trên cùng một nền tảng,
+lời nhắc yêu cầu Planner giữ nguyên mục tiêu ban đầu, cố định hạt giống ngẫu
+nhiên khi tái lập mốc tham chiếu gốc và thống nhất giao thức so sánh. Trong
+trường hợp người dùng chưa chỉ định điều kiện tài nguyên, Planner mặc định
+thiết lập kế hoạch chạy trên CPU với giới hạn 120 giây cho mỗi thí nghiệm, tối
+đa ba bài báo cho mỗi lượt kiểm tra tính mới và ba vòng lặp. Tuy nhiên, Planner
+chỉ đóng vai trò ghi nhận các ràng buộc này vào kế hoạch, còn việc cưỡng chế
+khi thực thi do bộ điều phối và Sandbox Runner đảm nhận.
 
-Planner phân biệt số đo đã quan sát với mục tiêu kỳ vọng. Trường
-\texttt{baseline\_metrics} được yêu cầu để trống nếu người dùng chưa cung cấp
-số đo thực tế, tránh biến một mục tiêu độ chính xác thành bằng chứng thực
-nghiệm. Planner chưa tự đọc tệp mốc tham chiếu gốc hoặc thực thi thí nghiệm. Lỗi provider
-và lỗi xác thực được chuyển cho bên gọi, không được thay bằng kế hoạch giả.
+Ngoài ra, để tránh tình trạng mô hình tự bịa đặt số liệu ban đầu, Planner phân
+định rõ giữa số đo thực tế và mục tiêu kỳ vọng. Cụ thể, nếu người dùng chưa
+cung cấp số đo thực nghiệm, trường \texttt{baseline\_metrics} bắt buộc để trống
+thay vì điền con số kỳ vọng. Planner cũng không tự đọc tệp mốc tham chiếu gốc
+hay chạy thí nghiệm. Khi gặp lỗi từ nhà cung cấp API hoặc lỗi xác thực dữ liệu,
+tác tử trả lỗi trực tiếp về cho bên gọi chứ không tự sinh ra một kế hoạch thay
+thế.
 
 \paragraph{IdeaGenerator: sinh giả thuyết có thể kiểm chứng}
 
 IdeaGenerator trong \path{src/agents/idea_generator.py} nhận kế hoạch nghiên
-cứu kèm ngữ cảnh mốc tham chiếu gốc (\texttt{baseline\_context}) và trả về danh sách ý
-tưởng, mặc định gồm ba phần tử. Trước khi gọi LLM, tác tử tổng hợp
-\texttt{baseline\_metrics} ($B_0$, chẳng hạn \texttt{train\_loss},
-\texttt{test\_loss}/\texttt{val\_loss} và số đo chính), hướng tối ưu
+cứu kèm ngữ cảnh mốc tham chiếu gốc (\texttt{baseline\_context}) và trả về danh sách $N$ ý
+tưởng (mặc định $N = 3$). Trước khi gọi LLM, tác tử tổng hợp
+\texttt{baseline\_metrics} ($B_0$, \texttt{train\_loss},
+\texttt{test\_loss}/\texttt{val\_loss}, số đo chính), hướng tối ưu
 (\texttt{primary\_metric}, \texttt{primary\_goal}), cấu hình gốc đọc từ
-\texttt{baseline\_out/metrics.json} (như \texttt{epochs}, \texttt{lr},
+\texttt{baseline\_out/metrics.json} (\texttt{epochs}, \texttt{lr},
 \texttt{batch\_size}) và tóm tắt kiến trúc/siêu tham số trích tự động từ
-\texttt{train.py} gốc thông qua \texttt{summarize\_train\_script()} (phân tích
+\texttt{train.py} gốc thông qua \texttt{summarize\_train\_script()}, vốn phân tích
 cây cú pháp AST để lấy mô hình \texttt{nn.Module}, bộ tối ưu và các biến huấn
-luyện chính). Nhờ có đồng thời $B_0$ và cấu hình huấn luyện gốc, lời nhắc
-yêu cầu LLM chẩn đoán trạng thái hiện tại của mô hình mốc tham chiếu gốc (ví dụ đang
-\emph{underfit} khi mới huấn luyện 1 epoch với \texttt{train\_loss} cao hơn
-\texttt{test\_loss}, hay đang \emph{overfit}) trước khi đề xuất can thiệp.
+luyện chính. Nhờ có đồng thời $B_0$ và cấu hình huấn luyện gốc, lời nhắc
+yêu cầu LLM chẩn đoán trạng thái hiện tại của mô hình mốc tham chiếu gốc,
+chẳng hạn đang \emph{underfit} khi mới huấn luyện 1 epoch với \texttt{train\_loss} cao hơn
+\texttt{test\_loss}, hay đang \emph{overfit}, trước khi đề xuất can thiệp.
 
-Mỗi ý tưởng gồm tiêu đề, giả thuyết, lý giải, dự đoán quan sát được và kế hoạch
-sửa mã. Lời nhắc yêu cầu nêu can thiệp cụ thể, cơ chế kỳ vọng và chiều thay đổi
-của số đo so với mốc tham chiếu gốc; mức cải thiện đề xuất được xem là dự đoán cần kiểm
-chứng chứ không phải bằng chứng thực nghiệm. Lời nhắc cũng yêu cầu giữ nguyên
-bài toán, tập đánh giá và giới hạn tài nguyên, ưu tiên thay đổi một yếu tố
-trong mỗi ý tưởng. Tác tử chỉ mô tả kế hoạch sửa mã; việc hiện thực và chạy mã
-được giao cho ExperimentAgent ở Mục~\ref{sec:impl-experiment}.
+Mỗi ý tưởng do tác tử sinh ra gồm năm trường chính là tiêu đề, giả thuyết, lý
+giải, dự đoán quan sát được và kế hoạch sửa mã. Để ý tưởng có thể kiểm chứng
+định lượng thay vì chỉ nêu nhận định chung chung, lời nhắc yêu cầu LLM chỉ rõ
+can thiệp cụ thể, cơ chế kỳ vọng và chiều thay đổi của số đo so với mốc tham
+chiếu gốc. Mọi mức cải thiện nêu trong bước này chỉ được xem là dự đoán cần
+kiểm chứng chứ chưa phải bằng chứng thực nghiệm. Đồng thời, nhằm dễ xác định
+nguyên nhân khi kết quả tăng hoặc giảm, lời nhắc hướng dẫn giữ nguyên bài toán,
+tập đánh giá, giới hạn tài nguyên và ưu tiên chỉ thay đổi một yếu tố trong mỗi
+ý tưởng. Ở bước này, IdeaGenerator chỉ dừng ở việc lập kế hoạch sửa mã, còn
+phần viết mã và chạy thực nghiệm được chuyển giao cho ExperimentAgent ở
+Mục~\ref{sec:impl-experiment}.
 
 Chương trình xác thực lại kế hoạch cùng các tham số ngữ cảnh mốc tham chiếu gốc tùy chọn
 (\texttt{baseline\_metrics}, \texttt{baseline\_config},
@@ -233,10 +253,10 @@ Chương trình xác thực lại kế hoạch cùng các tham số ngữ cảnh
 tượng kế hoạch gốc, kiểm tra đúng số lượng ý tưởng yêu cầu và từ chối đầu ra
 sai số lượng hoặc có trường nội dung rỗng. Các giả thuyết được chuẩn hóa chữ
 hoa, chữ thường và khoảng trắng để loại trùng trong cùng một lần sinh. ID do
-chương trình gán bằng UUID thay vì dùng ID do LLM đề xuất; giá trị mặc định
+chương trình gán bằng UUID phiên bản~4 (\texttt{uuid4}) thay vì dùng ID do LLM đề xuất. Giá trị mặc định
 \texttt{iteration = 1} và \texttt{parent\_idea\_id = null} do IdeaGenerator
 khởi tạo sẽ được \texttt{IterationManager} cập nhật theo chỉ số vòng lặp thực
-tế và ý tưởng cha ở các vòng $t \ge 2$.
+tế và ý tưởng cha ở các vòng sau.
 
 \paragraph{NoveltyChecker: đối chiếu các ý tưởng đã thử và tài liệu}
 
@@ -251,12 +271,12 @@ vào phương pháp, bài toán và cơ chế trong giả thuyết. Người dù
 cấp truy vấn để bỏ qua lần gọi LLM này. Tài liệu được truy xuất bằng
 \texttt{ArxivSearch} trong \texttt{src/execution/arxiv\_search.py}, lấy tối đa
 ba tóm tắt, mỗi tóm tắt tối đa 2\,000 ký tự, không tải PDF. Khi máy chủ
-\texttt{export.arxiv.org} trả lỗi dịch vụ (như HTTP~403/503), tác vụ tự động
+\texttt{export.arxiv.org} trả lỗi dịch vụ (HTTP~403, HTTP~503), tác vụ tự động
 chuyển dự phòng sang truy vấn OpenAlex API chính thức lọc đúng nguồn arXiv
 (\texttt{locations.source.id:S4306400194}) để vẫn thu về tiêu đề, tóm tắt và
 đường dẫn \texttt{arxiv.org/abs/...} thật. Tác vụ chạy trong
 tiến trình riêng với thời hạn mặc định 30 giây, bao gồm thời gian thử lại của
-thư viện; thời hạn này không bao gồm thời gian gọi LLM.
+thư viện. Thời hạn này không bao gồm thời gian gọi LLM.
 
 Chương trình kiểm tra tiêu đề, nội dung và URL arXiv, loại URL trùng rồi đưa
 ý tưởng, danh sách ý tưởng đã thử và bằng chứng cho LLM đánh giá. Lời nhắc yêu cầu so sánh cơ
@@ -288,8 +308,8 @@ bộ tài liệu khoa học. Việc chuyển ý tưởng đã đánh giá sang E
 \subsubsection{ExperimentAgent and Sandbox Runner}
 \label{sec:impl-experiment}
 
-ExperimentAgent chịu trách nhiệm biến một ý tưởng $I_t$ thành bằng chứng thực
-nghiệm $E_t$. Tác tử nhận ý tưởng dưới dạng đối tượng \texttt{ResearchIdea} và
+ExperimentAgent chịu trách nhiệm biến một ý tưởng ($I$) thành bằng chứng thực
+nghiệm ($E$). Tác tử nhận ý tưởng dưới dạng đối tượng \texttt{ResearchIdea} và
 đường dẫn tới mã nguồn của bài toán chuẩn, nhờ LLM viết lại mã theo ý tưởng,
 rồi giao cho Sandbox Runner thực thi. Kết quả trả về là một đối tượng
 \texttt{ExperimentResult}. Hai thành phần được tách riêng: ExperimentAgent chỉ
@@ -460,30 +480,30 @@ token, nên chưa phản ánh trực tiếp chi phí gọi LLM.
 % Phụ trách: Nhân  (mục 4.4 trong phân công draft; mở rộng so với outline 4.1–4.4)
 
 
-\subsubsection{Review Agent}
+\subsubsection{ReviewAgent}
 \label{sec:impl-review}
 % Phụ trách: Tuấn (thiết kế) & cập nhật hiện thực
 
-ReviewAgent được thiết kế để chuyển bằng chứng thực nghiệm $E_t$ thành
-nhận xét phản biện $R_t$, làm căn cứ lựa chọn bước nghiên cứu tiếp theo.
+ReviewAgent được thiết kế để chuyển bằng chứng thực nghiệm ($E$) thành
+nhận xét phản biện ($R$), làm căn cứ lựa chọn bước nghiên cứu tiếp theo.
 Trong \texttt{src/agents/review\_agent.py}, tác tử nhận đầu vào chính là
-\texttt{ExperimentResult} (bao gồm cả bản khác biệt mã nguồn
+\texttt{ExperimentResult} (bao gồm bản khác biệt mã nguồn
 \texttt{diff\_patch}, giới hạn tối đa 8\,000 ký tự để tránh tràn ngữ cảnh)
 cùng ngữ cảnh tùy chọn gồm \texttt{ResearchIdea}, \texttt{ResearchPlan},
-mốc tham chiếu gốc \texttt{baseline\_metrics} ($B_0$) và độ cải thiện $\Delta$ tính sẵn.
-Nếu bên gọi không truyền trực tiếp $\Delta$, tác tử tự tính $\Delta$ từ số đo
-chính của $E_t$ và $B_0$ theo hướng tối ưu \texttt{primary\_goal}
-(\texttt{maximize} hoặc \texttt{minimize}), rồi gửi toàn bộ khối đối sánh
+mốc tham chiếu gốc \texttt{baseline\_metrics} ($B_0$) và độ cải thiện ($\Delta$) tính sẵn.
+Nếu bên gọi không truyền trực tiếp ($\Delta$), tác tử tự tính ($\Delta$) từ số đo
+chính của ($E$) và $B_0$ theo hướng tối ưu \texttt{primary\_goal}
+(\texttt{maximize}, \texttt{minimize}), rồi gửi toàn bộ khối đối chiếu và so sánh
 \texttt{baseline\_comparison} cùng \texttt{diff\_patch} cho \texttt{LLMClient}
-để sinh đối tượng \texttt{Review} có cấu trúc.
+ để sinh đối tượng \texttt{Review} có cấu trúc.
 
 \paragraph{Dữ liệu phản biện và ràng buộc kiểm chứng}
 
-Lược đồ \texttt{Review} định nghĩa ID ý tưởng, điểm tổng thể ($[0, 10]$),
+Lược đồ \texttt{Review} định nghĩa ID ý tưởng, điểm tổng thể từ 0 đến 10,
 nhận xét, khuyến nghị chấp thuận, điểm về độ vững chắc của phương pháp, điểm
 tính mới, trạng thái xác nhận giả thuyết và gợi ý bước tiếp theo. Lời nhắc yêu
 cầu LLM đối chiếu \texttt{diff\_patch} với kế hoạch thay đổi của giả thuyết để
-phát hiện sai lệch cài đặt hoặc rò rỉ dữ liệu, đồng thời lấy $\Delta$ so với
+phát hiện sai lệch cài đặt hoặc rò rỉ dữ liệu, đồng thời lấy ($\Delta$) so với
 $B_0$ làm tiêu chí định lượng chính. Các trường này phân biệt rõ chương trình
 chạy thành công với giả thuyết được bằng chứng ủng hộ: \texttt{success = true}
 chỉ cho biết thực thi và số đo hợp lệ, chưa đủ để xác nhận một giả thuyết khoa
@@ -498,8 +518,8 @@ sau khi nhận đầu ra từ LLM:
     điểm tổng thể $\texttt{score} \le 4.0$ và bảo đảm trường
     \texttt{suggested\_next\_steps} không rỗng.
   \item Khi thí nghiệm chạy thành công nhưng không vượt mốc tham chiếu gốc ($\Delta \le 0$)
-    và cờ \texttt{enforce\_delta\_guard = true} (mặc định bật ở vòng lặp đề xuất
-    \texttt{proposed}, tắt ở vòng lặp cơ sở \texttt{baseline}): bắt buộc
+    và cờ \texttt{enforce\_delta\_guard = true} (mặc định bật ở vòng lặp đề xuất,
+    tắt ở vòng lặp cơ sở): bắt buộc
     \texttt{hypothesis\_confirmed = false}, \texttt{accepted = false}, giới hạn
     điểm tổng thể $\texttt{score} \le 5.0$ và bổ sung gợi ý đổi hướng nếu LLM
     bỏ trống bước tiếp theo.
@@ -513,12 +533,12 @@ Ngoài ra, \texttt{idea\_id} luôn được gắn chặt theo \texttt{result.ide
 
 Lược đồ \texttt{CausalDiagnosis} được định nghĩa riêng để biểu diễn các nhóm
 nguyên nhân như lỗi mã, siêu tham số chưa phù hợp, lỗi tiền xử lý hoặc giả
-thuyết không phù hợp. Trong phạm vi ĐACN, mô-đun phản biện $R_t$ đã được
-hiện thực và kiểm thử đơn vị; riêng mô-đun chẩn đoán nguyên nhân $D_t$ tự
+thuyết không phù hợp. Trong phạm vi ĐACN, mô-đun phản biện ($R$) đã được
+hiện thực và kiểm thử đơn vị (unit test). Riêng mô-đun chẩn đoán nguyên nhân ($D$) tự
 động và luồng rẽ nhánh cây tương ứng được giữ ở mức giao diện thiết kế để
 hoàn thiện trong giai đoạn ĐATN.
 
-\subsection{Benchmark Templates}
+\subsection{\textbf{Benchmark Templates}}
 \label{sec:impl-benchmarks}
 
 Bài toán chuẩn (benchmark) là bài toán được chốt sẵn về dữ liệu, cách đo và
@@ -716,11 +736,11 @@ Hình vẽ & \texttt{loss\_curve.png}, \texttt{samples.png} & \texttt{loss\_curv
 \subsection{\textbf{Unit and Integration Testing}}
 \label{sec:testing}
 
-\subsubsection{Planner, Idea Generator, and Novelty Checker}
+\subsubsection{Planner, IdeaGenerator, and NoveltyChecker}
 \label{sec:test-reasoning}
 % Phụ trách: Tuấn
 
-Nhóm tác tử suy luận và truy xuất có 40 kiểm thử sử dụng \texttt{unittest}.
+Nhóm tác tử suy luận và truy xuất có 40 kiểm thử đơn vị (\texttt{unittest}).
 Các phản hồi LLM và arXiv được giả lập để kết quả không phụ thuộc vào khóa
 API, trạng thái mạng hoặc độ ngẫu nhiên của mô hình. Một số kiểm thử sử dụng
 \texttt{LLMClient} và lớp bọc arXiv thật nhưng thay phản hồi dịch vụ bằng dữ
@@ -757,11 +777,11 @@ Hai luồng tích hợp được kiểm tra là Planner tới IdeaGenerator và 
 tới IdeaGenerator rồi NoveltyChecker. Trong kịch bản sinh một ý tưởng,
 không trùng ý tưởng đã thử và có tài liệu, LLM client chung ghi nhận bốn lần gọi:
 lập kế hoạch, sinh ý tưởng, sinh truy vấn và đánh giá tính mới. Toàn bộ
-40~kiểm thử của nhóm tác tử suy luận (gồm 9~Planner, 13~IdeaGenerator, 13~NoveltyChecker và 5~ArxivSearch) đều đạt cùng với 10~kiểm thử thực thi (Mục~\ref{sec:test-experiment})
+40~kiểm thử của nhóm tác tử suy luận (9~Planner, 13~IdeaGenerator, 13~NoveltyChecker, 5~ArxivSearch) đều đạt cùng với 10~kiểm thử thực thi (Mục~\ref{sec:test-experiment})
 và 23~kiểm thử điều phối -- phản biện, nâng tổng số kiểm thử tự động đạt
 chuẩn của repository lên 73/73 kiểm thử.
 
-\subsubsection{Experiment Agent and Sandbox Runner}
+\subsubsection{ExperimentAgent and Sandbox Runner}
 \label{sec:test-experiment}
 
 Mười kiểm thử đơn vị trong \texttt{tests/test\_experiment\_sandbox.py} kiểm tra
@@ -818,7 +838,7 @@ Cả mười kiểm thử đều đạt khi chạy từ thư mục \texttt{ai-sc
 \texttt{\small python -m unittest tests.test\_experiment\_sandbox -v}
 \end{center}
 
-\subsubsection{Core Orchestrator, Review Agent, and Full-Repository Summary}
+\subsubsection{Core Orchestrator, ReviewAgent, and Full-Repository Summary}
 \label{sec:test-orchestrator}
 % Phụ trách: Cầu
 

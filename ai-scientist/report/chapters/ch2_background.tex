@@ -136,7 +136,7 @@ của người phản biện. Theo đánh giá của chính tác tử phản bi�
 do hệ thống tạo ra vượt ngưỡng chấp nhận của một hội nghị học máy hàng đầu.
 
 \paragraph{Hạn chế.} Thứ nhất, phạm vi nghiên cứu bị giới hạn bởi mẫu mã do
-con người viết; hệ thống không thể đi ra ngoài cấu trúc mã đã cho. Thứ hai,
+con người viết. Hệ thống không thể đi ra ngoài cấu trúc mã đã cho. Thứ hai,
 thí nghiệm diễn ra theo một đường thẳng nên một hướng đi sai ở đầu khó được
 thay thế bằng hướng khác. Thứ ba, chất lượng bài báo chủ yếu được khẳng định
 bằng chính tác tử phản biện LLM, vốn có nguy cơ đánh giá sai lệch. Cuối cùng,
@@ -197,10 +197,10 @@ do cùng nhóm tác giả phát triển. Hệ thống nhắm tới ba hạn ch�
 đầu: phụ thuộc vào mẫu mã, thí nghiệm tuyến tính và phản biện không xem được
 hình vẽ.
 
-\paragraph{Kiến trúc.} Thứ nhất, hệ thống bỏ mẫu mã do con người viết; đầu
+\paragraph{Kiến trúc.} Thứ nhất, hệ thống bỏ mẫu mã do con người viết. Đầu
 vào chỉ còn một chủ đề nghiên cứu tổng quát. Thứ hai, khâu thí nghiệm được thay
 bằng \emph{tìm kiếm cây có tác tử} (agentic tree search) theo hướng của AIDE.
-Mỗi nút là một phiên bản mã kèm kết quả chạy; nút lỗi được đưa vào nhánh sửa
+Mỗi nút là một phiên bản mã kèm kết quả chạy. Nút lỗi được đưa vào nhánh sửa
 lỗi, nút chạy được được cải tiến tiếp, và nhiều nút có thể được mở rộng song
 song. Một tác tử quản lý tiến trình thí nghiệm chia quá trình thành bốn giai
 đoạn: khảo sát sơ bộ, tinh chỉnh siêu tham số, thực hiện chương trình nghiên
@@ -267,8 +267,8 @@ lặp, nhưng vòng lặp đó nằm ở tầng mã nguồn: sửa lỗi, cải 
 chỉnh bài viết. Chưa hệ thống nào hiện thực trọn vẹn việc dùng kết quả thí
 nghiệm và nhận xét phản biện để sinh ra một giả thuyết mới, tức hàm cập nhật
 $I_{t+1} = f(I_t, L_t, E_t, R_t)$ sẽ được hình thức hóa ở Chương~\ref{sec:method}. Ở
-The AI Scientist, vòng lặp này mới được nêu như một khả năng; ở Agent
-Laboratory, ý tưởng do con người quyết định; ở The AI Scientist-v2, giả thuyết
+The AI Scientist, vòng lặp này mới được nêu như một khả năng. Ở Agent
+Laboratory, ý tưởng do con người quyết định. Ở The AI Scientist-v2, giả thuyết
 được cố định trước khi cây tìm kiếm bắt đầu.
 
 \paragraph{Phản biện bằng LLM có xu hướng đánh giá sai lệch.} Độ lệch 6.10 so với 3.80

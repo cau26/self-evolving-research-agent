@@ -2,54 +2,54 @@
 \label{sec:experiments}
 % Owners: Tuấn/Cầu (5.1), Nhân (5.2, 5.3, 5.4)
 
-\textit{Chương này trình bày thiết lập thực nghiệm và kết quả đánh giá hệ thống trên hai bài toán chuẩn PyTorch. Mục~5.1 mô tả cấu hình mô hình ngôn ngữ, quy tắc lời nhắc, giới hạn thực thi và giao thức tái lập. Mục~5.2 báo cáo số đo của mốc tham chiếu gốc của hai bài toán chuẩn và quy ước chuẩn hóa mức cải thiện $\Delta$. Mục~5.3 trình bày kết quả đối chứng 1-1 giữa vòng lặp cơ sở 4 tham số thuần, cờ \texttt{baseline}, và vòng lặp đề xuất 6 trên 8 tham số cốt lõi, cờ \texttt{proposed}, kèm xác minh chế độ Co-pilot gồm Gate 1, Gate 2 và Gate 3, cùng kiểm chứng tái lập độc lập. Cuối cùng, Mục~5.4 dành cho phần thảo luận tổng hợp và giới hạn sau khi hoàn tất trọn bộ 16 đợt chạy.}
+\textit{Chương này trình bày thiết lập thực nghiệm và kết quả đánh giá hệ thống trên hai bài toán chuẩn. Mục~5.1 mô tả cấu hình mô hình ngôn ngữ, quy tắc lời nhắc, giới hạn thực thi và giao thức tái lập. Mục~5.2 báo cáo số đo của mốc tham chiếu gốc cho hai bài toán chuẩn và quy ước chuẩn hóa mức cải thiện $\Delta$. Mục~5.3 trình bày kết quả đối chứng 1-1 giữa vòng lặp cơ sở 4 tham số và vòng lặp đề xuất 6 trên 8 tham số cốt lõi, kèm xác minh cho chế độ Co-pilot gồm Gate~1, Gate~2 và Gate~3 cùng kiểm chứng tái lập độc lập. Cuối cùng, Mục~5.4 dành cho phần thảo luận tổng hợp và hạn chế sau khi hoàn tất trọn bộ quá trình thực nghiệm.}
 
 \subsection{\textbf{Experimental Setup}}
 \label{sec:experimental-setup}
 % Phụ trách: Tuấn; thông tin máy chạy benchmark được trình bày ở Mục 5.2.
 
-Bản báo cáo phân biệt ba mức đánh giá: chạy độc lập mã mốc gốc, kiểm thử
+Bản báo cáo phân biệt ba mức đánh giá gồm chạy độc lập mã mốc tham chiếu gốc, kiểm thử
 logic và tích hợp bằng dữ liệu giả lập, và chạy vòng nghiên cứu có gọi LLM
 cùng truy xuất tài liệu thực tế. Mục~\ref{sec:baseline-results} trình bày mức
-thứ nhất; Mục~\ref{sec:testing} trình bày mức thứ hai. Mức thứ ba là bộ
+thứ nhất và Mục~\ref{sec:testing} trình bày mức thứ hai. Mức thứ ba là bộ
 16~lần chạy đối chứng 1-1 ở Mục~\ref{sec:e2e-results}. Sáu thước đo
-gắn với Mục tiêu~1, 2 và~3 ở Mục~\ref{sec:evaluation} là $\Delta$ metric,
+cho Mục tiêu~1, 2 và~3 ở Mục~\ref{sec:evaluation} là $\Delta$ metric,
 Experiment Success Rate, Novelty provenance, Reproducibility, Cost/API calls và
 Wall-clock time.
 
 \subsubsection{LLM and Prompt Configuration}
 
 Các tác tử sử dụng \texttt{LLMClient} với cấu hình tại
-\texttt{configs/models.yaml}. Tên mô hình được chọn theo thứ tự: tham số
+\texttt{configs/models.yaml}. Tên mô hình được chọn theo thứ tự gồm tham số
 ghi đè khi gọi, cấu hình của tác tử kế thừa cấu hình chung, biến môi trường
-\texttt{LLM\_MODEL}, rồi giá trị mặc định trong mã nguồn. Hiện các trường
-provider và model trong tệp YAML để mặc định kế thừa (\texttt{null}). Chuỗi mặc
+\texttt{LLM\_MODEL}, rồi đến giá trị mặc định trong mã nguồn. Hiện các trường
+provider và model trong tệp YAML đều để giá trị \texttt{null} để mặc định kế thừa. Chuỗi mặc
 định trong client và trong toàn bộ các lần chạy ở Mục~\ref{sec:e2e-results} là
-\texttt{gemini-flash-lite-latest} (hạn mức miễn phí khoảng 15 lời gọi/phút).
+\texttt{gemini-flash-lite-latest} với hạn mức miễn phí khoảng 15 lời gọi mỗi phút.
 Để bảo đảm chạy liên tục qua mạng, \texttt{LLMClient} dùng giao thức REST với
-timeout 300~giây, tự động chờ khi gặp lỗi giới hạn tốc độ
-(\texttt{429}/\texttt{TooManyRequests}) hoặc quá tải (\texttt{503}), và tự động
+thời hạn 300~giây, tự động chờ khi gặp lỗi giới hạn tốc độ
+HTTP~429 hoặc lỗi quá tải HTTP~503, và tự động
 chuyển dự phòng sang \texttt{method="json\_mode"} nếu \texttt{structured()} gặp
-đầu ra \texttt{None} hoặc \texttt{ValidationError}.
+đầu ra \texttt{None} hoặc lỗi \texttt{ValidationError}.
 
 Lời nhắc của mỗi tác tử nằm trong module tương ứng để có thể đối chiếu với
-phiên bản mã nguồn. Planner yêu cầu không bịa số đo mốc gốc; Idea Generator
-nhận thêm ngữ cảnh mốc gốc ($B_0$ gồm \texttt{train\_loss},
+phiên bản mã nguồn. Cụ thể, Planner yêu cầu không bịa số đo mốc tham chiếu gốc. IdeaGenerator
+nhận thêm ngữ cảnh mốc tham chiếu gốc $B_0$ gồm \texttt{train\_loss},
 \texttt{test\_loss}/\texttt{val\_loss}, số đo chính, cấu hình từ
-\texttt{baseline\_out/metrics.json} và tóm tắt \texttt{train.py} gốc) để chẩn
-đoán trạng thái underfit/overfit và phân biệt rõ dự đoán với kết quả thực đo;
-Novelty Checker chỉ sử dụng tài liệu được cung cấp; Experiment Agent yêu cầu
-chương trình tự ghi số đo; Review Agent nhận \texttt{diff\_patch} cùng khối đối
-sánh mốc gốc ($B_0$, $\Delta$) và cưỡng chế bằng mã nguồn: đặt
+\texttt{baseline\_out/metrics.json} và tóm tắt \texttt{train.py} gốc để chẩn
+đoán trạng thái underfit hay overfit, đồng thời phân định rõ dự đoán với kết quả thực đo.
+NoveltyChecker chỉ sử dụng tài liệu được cung cấp, còn ExperimentAgent yêu cầu
+chương trình tự ghi số đo. ReviewAgent nhận \texttt{diff\_patch} cùng khối đối
+sánh mốc tham chiếu gốc gồm $B_0$ và $\Delta$, đồng thời cưỡng chế trực tiếp bằng mã nguồn: đặt
 \texttt{accepted = false}, \texttt{hypothesis\_confirmed = false} cùng giới hạn
-$\texttt{score} \le 4.0$ khi thí nghiệm thất bại (\texttt{success = false}) và
-$\texttt{score} \le 5.0$ khi thí nghiệm không vượt mốc gốc ($\Delta \le 0$).
+$\texttt{score} \le 4.0$ khi thí nghiệm thất bại với \texttt{success = false}, và
+$\texttt{score} \le 5.0$ khi thí nghiệm không vượt mốc tham chiếu gốc với $\Delta \le 0$.
 Bảng~\ref{tab:agent-settings} liệt kê các tham số đang được đặt trong mã.
 
 \begin{table}[htbp]
 \centering
-\caption{Tham số gọi LLM trong mã nguồn (Mục~\ref{sec:e2e-results} thử nghiệm cả
-\texttt{ideas\_per\_iteration = 1} và \texttt{3}).}
+\caption{Tham số gọi LLM trong mã nguồn. Mục~\ref{sec:e2e-results} thử nghiệm cả
+\texttt{ideas\_per\_iteration = 1} và \texttt{3}.}
 \label{tab:agent-settings}
 \small
 \setstretch{1.1}
@@ -59,27 +59,27 @@ Bảng~\ref{tab:agent-settings} liệt kê các tham số đang được đặt 
 \textbf{Bước xử lý} & \textbf{Temperature} & \textbf{Đầu ra} \\
 \midrule
 Planner & 0.2 & Kế hoạch theo lược đồ \texttt{ResearchPlan} \\
-Idea Generator & 0.7 & Nhóm ý tưởng, mặc định ba ý tưởng \\
+IdeaGenerator & 0.7 & Nhóm ý tưởng, mặc định ba ý tưởng \\
 Sinh truy vấn & 0.0 & Truy vấn tiếng Anh tối đa 300 ký tự \\
 Đánh giá tính mới & 0.0 & Quyết định và lý do dựa trên bằng chứng \\
-Experiment Agent & 0.2 & Toàn bộ tệp Python để chạy hoặc sửa lỗi \\
-Review Agent & 0.2 & Nhận xét và điểm số theo lược đồ \texttt{Review} \\
+ExperimentAgent & 0.2 & Toàn bộ tệp Python để chạy hoặc sửa lỗi \\
+ReviewAgent & 0.2 & Nhận xét và điểm số theo lược đồ \texttt{Review} \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsubsection{Execution Limits and Reproducibility}
 
-Truy xuất tài liệu ưu tiên \texttt{export.arxiv.org} (có dự phòng tự động sang
-OpenAlex API lọc nguồn arXiv khi gặp lỗi dịch vụ HTTP~403/503), lấy tối đa ba
+Truy xuất tài liệu ưu tiên \texttt{export.arxiv.org}, đồng thời dự phòng tự động sang
+OpenAlex API lọc nguồn arXiv khi gặp lỗi dịch vụ HTTP~403 hoặc HTTP~503. Mỗi lượt lấy tối đa ba
 tóm tắt, mỗi tóm tắt tối đa 2\,000 ký tự, với thời hạn mặc định 30 giây cho tác
 vụ tìm kiếm. Sandbox Runner có thời hạn
-mặc định 120 giây cho mỗi lần chạy chương trình. Experiment Agent cho phép
-ba lần sửa sau bản đầu, tức tối đa bốn lần thực thi cho một ý tưởng; giới
-hạn 120 giây không phải giới hạn cho toàn bộ bốn lần hoặc cho các lần gọi LLM.
+mặc định 120 giây cho mỗi lần chạy chương trình. ExperimentAgent cho phép
+ba lần sửa sau bản đầu, tức tối đa bốn lần thực thi cho một ý tưởng. Giới
+hạn 120 giây áp dụng cho từng lần chạy mã, không phải giới hạn cho toàn bộ bốn lần hoặc cho các lần gọi LLM.
 
-Về \textbf{giao thức tái lập (Reproducibility)}, cả hai bài toán chuẩn đều cố
-định hạt giống ngẫu nhiên \texttt{seed = 0}; mỗi vòng lặp lưu đầy đủ bản ghi
+Về \textbf{giao thức tái lập}, cả hai bài toán chuẩn đều cố
+định hạt giống ngẫu nhiên \texttt{seed = 0}. Mỗi vòng lặp lưu đầy đủ bản ghi
 \texttt{iteration\_XXX.json}, tệp mã nguồn \texttt{train.py} đã sinh, bản khác
 biệt \texttt{diff\_patch} so với mã gốc và tệp \texttt{baseline\_out/metrics.json}
 trong thư mục riêng \texttt{iter\_XXX\_<idea\_id>/} để phục vụ kiểm chứng chạy
@@ -140,36 +140,6 @@ Lần chạy đầu tiên của Fashion-MNIST mất khoảng 20 giây vì phải
 hai đều thấp hơn nhiều so với giới hạn 120 giây của Sandbox Runner, nên các ý
 tưởng có thể tăng khối lượng tính toán vài chục lần mà vẫn nằm trong giới hạn.
 
-\subsubsection{Toy Diffusion 2D}
-
-Hình~\ref{fig:toy-diffusion} trình bày đường cong mất mát và mẫu sinh của mô
-hình tại mốc tham chiếu gốc. Mất mát trên tập kiểm định giảm nhanh từ khoảng 0.92 xuống dưới
-0.5 trong 200 bước đầu, sau đó dao động quanh 0.4--0.45 và bám sát mất mát
-huấn luyện, cho thấy mô hình chưa quá khớp. Các điểm sinh ra đã
-nằm trên đường tròn bán kính 2 của dữ liệu, nhưng chưa tách thành tám cụm riêng
-biệt mà trải đều dọc vòng tròn. Đây là lý do số đo KL vẫn ở mức 1.387: phân
-phối mẫu đúng về hình dạng tổng thể nhưng sai về mật độ cục bộ. Khoảng cách
-này là dư địa rõ ràng cho các ý tưởng như tăng số bước huấn luyện, đổi lịch
-nhiễu hay thay kiến trúc mạng khử nhiễu.
-
-\begin{figure}[htbp]
-\centering
-\begin{subfigure}[b]{0.48\textwidth}
-  \centering
-  \includegraphics[width=\textwidth]{toy_diffusion_loss_curve.png}
-  \caption{Đường cong mất mát}
-  \label{fig:toy-diffusion-loss}
-\end{subfigure}\hfill
-\begin{subfigure}[b]{0.48\textwidth}
-  \centering
-  \includegraphics[width=\textwidth]{toy_diffusion_samples.png}
-  \caption{Dữ liệu bên trái và mẫu sinh bên phải}
-  \label{fig:toy-diffusion-samples}
-\end{subfigure}
-\caption{Kết quả mốc tham chiếu gốc của Toy Diffusion 2D.}
-\label{fig:toy-diffusion}
-\end{figure}
-
 \subsubsection{Reduced Fashion-MNIST}
 
 Hình~\ref{fig:fmnist} trình bày đường cong mất mát theo từng lô và tám dự đoán
@@ -207,6 +177,36 @@ trên 2\,000 ảnh, để chạy trên CPU. Hệ quả là mô hình còn underf
 giảm ở lô cuối. Trong chế độ đó, lật ảnh, xoay ảnh hay dropout làm dữ liệu
 huấn luyện khó hơn và thường kéo độ chính xác xuống.
 
+\subsubsection{Toy Diffusion 2D}
+
+Hình~\ref{fig:toy-diffusion} trình bày đường cong mất mát và mẫu sinh của mô
+hình tại mốc tham chiếu gốc. Mất mát trên tập kiểm định giảm nhanh từ khoảng 0.92 xuống dưới
+0.5 trong 200 bước đầu, sau đó dao động quanh 0.4--0.45 và bám sát mất mát
+huấn luyện, cho thấy mô hình chưa quá khớp. Các điểm sinh ra đã
+nằm trên đường tròn bán kính 2 của dữ liệu, nhưng chưa tách thành tám cụm riêng
+biệt mà trải đều dọc vòng tròn. Đây là lý do số đo KL vẫn ở mức 1.387: phân
+phối mẫu đúng về hình dạng tổng thể nhưng sai về mật độ cục bộ. Khoảng cách
+này là dư địa rõ ràng cho các ý tưởng như tăng số bước huấn luyện, đổi lịch
+nhiễu hay thay kiến trúc mạng khử nhiễu.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{toy_diffusion_loss_curve.png}
+  \caption{Đường cong mất mát}
+  \label{fig:toy-diffusion-loss}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{toy_diffusion_samples.png}
+  \caption{Dữ liệu bên trái và mẫu sinh bên phải}
+  \label{fig:toy-diffusion-samples}
+\end{subfigure}
+\caption{Kết quả mốc tham chiếu gốc của Toy Diffusion 2D.}
+\label{fig:toy-diffusion}
+\end{figure}
+
 \subsubsection{Using Baselines Inside the Loop}
 
 Hai bài toán có hướng số đo ngược nhau, nên mức cải thiện của một ý tưởng được
@@ -238,59 +238,48 @@ kích thước ô và số mẫu. Thứ ba, tập kiểm tra 500 ảnh của Fas
 mỗi ảnh đoán đúng hay sai làm độ chính xác thay đổi 0.002.
 
 
-\subsection{\textbf{End-to-End Loop Execution and Preliminary Findings}}
+\subsection{\textbf{End-to-End Controlled Evaluation}}
 \label{sec:e2e-results}
 
-Để đối chứng khách quan 1-1 giữa vòng lặp cơ sở \textbf{4 tham số thuần}, tức cờ
-\texttt{baseline} gồm $I_t$, $L_t$, $E_t$ và $R_t$, với phản hồi Markov bậc~1,
-không nạp mốc tham chiếu gốc $B_0$ cùng cấu hình AST của mã nguồn $G$, không dùng
-bộ nhớ tích lũy $M_t$ và không cưỡng chế $\Delta$ ở ReviewAgent, và vòng lặp đề
-xuất \textbf{6 trên 8 tham số cốt lõi}, tức cờ \texttt{proposed} gồm thêm neo $G$
-và bộ nhớ tích lũy $M_t$ chỉ ghi nhận khi $\Delta > 0$, cùng cưỡng chế $\Delta
-\le 0$ và bộ đếm $B_t$, nhóm thiết kế \textbf{bốn kịch bản đối chứng tương đương}
-trên cả hai bài toán chuẩn, tổng cộng \textbf{16 lần chạy}, cùng mô hình
-\texttt{gemini-flash-lite-latest}, cùng \texttt{seed = 0} và cùng
-\texttt{max\_iterations = 3}:
+Nhóm tiến hành đối chứng 1-1 giữa hai cấu hình trên cùng một nền tảng thực nghiệm. Cấu hình thứ nhất là vòng lặp cơ sở \textbf{4 tham số}, tức cờ \texttt{baseline} gồm $I, L, E, R$ với phản hồi Markov bậc~1, không nạp mốc tham chiếu gốc $B_0$ hay cấu hình AST của mã nguồn $G$, không dùng bộ nhớ tích lũy $M$ và không cưỡng chế $\Delta$ ở ReviewAgent. Cấu hình thứ hai là vòng lặp đề xuất \textbf{6 trên 8 tham số cốt lõi}, tức cờ \texttt{proposed} bổ sung thêm neo $G$, bộ nhớ tích lũy $M$ chỉ ghi nhận khi $\Delta > 0$, cơ chế cưỡng chế $\Delta \le 0$ và bộ đếm ngân sách $B$. Trên hai bài toán chuẩn, nhóm thiết kế \textbf{bốn kịch bản đối chứng tương đương} với tổng cộng \textbf{16 lần chạy}, dùng chung mô hình \texttt{gemini-flash-lite-latest}, \texttt{seed = 0} và \texttt{max\_iterations = 3}:
 \begin{enumerate}[itemsep=1pt,topsep=2pt]
     \item \textbf{Kịch bản 1 --- chế độ đơn ý tưởng, với \texttt{ideas\_per\_iteration = 1}:}
-    \texttt{baseline} 4p (\path{eval_base4p_*_3}) đối chứng 1-1 với
-    \texttt{proposed} 6p Co-pilot thụ động chỉ duyệt \texttt{y}
-    (\path{eval_copilot_*_3}).
+    Đối chứng 1-1 giữa \texttt{baseline} tại \path{eval_base4p_*_3} và
+    \texttt{proposed} Co-pilot thụ động chỉ duyệt \texttt{y} tại
+    \path{eval_copilot_*_3}.
     \item \textbf{Kịch bản 2 --- chế độ đa ý tưởng, với \texttt{ideas\_per\_iteration = 3}
-    và \texttt{novelty\_first}:} \texttt{baseline} 4p
-    (\path{eval_base4p_multi_*_3}) đối chứng 1-1 với \texttt{proposed} 6p
-    (\path{eval_multi_*_3}).
+    và \texttt{novelty\_first}:} Đối chứng 1-1 giữa \texttt{baseline} tại
+    \path{eval_base4p_multi_*_3} và \texttt{proposed} tại
+    \path{eval_multi_*_3}.
     \item \textbf{Kịch bản 3 --- Co-pilot Gate-1 Reject, khi bật \texttt{--interactive}:}
-    Vòng~1 Gate~1 từ chối (\texttt{n}) kèm cùng câu \texttt{notes} định hướng,
-    Vòng~2--3 duyệt \texttt{y}; \texttt{baseline} 4p
-    (\path{eval_base4p_reject_*_3}) đối chứng 1-1 với \texttt{proposed} 6p
-    (\path{eval_reject_*_3}).
+    Ở vòng~1, người dùng từ chối tại Gate~1 với lựa chọn \texttt{n} kèm cùng câu \texttt{notes} định hướng, rồi duyệt \texttt{y} ở vòng~2 và vòng~3. Kịch bản này đối chứng 1-1 giữa \texttt{baseline} tại
+    \path{eval_base4p_reject_*_3} và \texttt{proposed} tại
+    \path{eval_reject_*_3}.
     \item \textbf{Kịch bản 4 --- Co-pilot Expert Steering, khi bật \texttt{--interactive}:}
-    Duyệt \texttt{y} cả 3~vòng kèm cùng cặp \texttt{steering\_notes} tại Gate~3
-    vòng~1 và vòng~2; \texttt{baseline} 4p (\path{eval_base4p_steered_*_3}) đối
-    chứng 1-1 với \texttt{proposed} 6p (\path{eval_steered_*_3}).
+    Người dùng duyệt \texttt{y} cả 3~vòng kèm cùng cặp \texttt{steering\_notes} tại Gate~3 ở
+    vòng~1 và vòng~2. Kịch bản này đối chứng 1-1 giữa \texttt{baseline} tại \path{eval_base4p_steered_*_3} và \texttt{proposed} tại \path{eval_steered_*_3}.
 \end{enumerate}
 
-Toàn bộ \textbf{16/16 lần chạy} (48~vòng lặp gồm 44~thí nghiệm sandbox thực thi
-và 4~vòng dừng chủ động tại Gate~1) đã được thực hiện trong hai ngày
-01--02/12/2026 trên cùng máy CPU (Python~3.13.2, PyTorch~2.15.0+cpu); riêng ba
+Toàn bộ \textbf{16/16 lần chạy}, tương ứng 48~vòng lặp gồm 44~thí nghiệm sandbox thực thi
+và 4~vòng dừng chủ động tại Gate~1, đã được thực hiện trong hai ngày
+01--02/12/2026 trên cùng máy CPU chạy Python~3.13.2 và PyTorch~2.15.0+cpu. Riêng ba
 lần chạy \texttt{baseline} cuối cùng ngày 02/12/2026 sử dụng nhánh dự phòng
 OpenAlex API lọc nguồn arXiv do máy chủ \texttt{export.arxiv.org} trả lỗi
 \texttt{HTTP 403}. Toàn bộ giá trị $\Delta$ trong các bảng dưới đây được tính
-khách quan từ số đo chưa làm tròn trong \texttt{metrics.json} so với mốc gốc
+khách quan từ số đo chưa làm tròn trong \texttt{metrics.json} so với mốc tham chiếu gốc
 $m_0$ ở Bảng~\ref{tab:baseline-metrics}.
 
 \subsubsection{Reduced Fashion-MNIST}
 
-Bảng~\ref{tab:e2e-fmnist} tổng hợp kết quả chi tiết từng vòng của cả 4 kịch bản
-đối chứng 1-1 trên Fashion-MNIST thu gọn ($m_0 = 0.688$, chiều
-\texttt{maximize}).
+Bảng~\ref{tab:e2e-fmnist} và Hình~\ref{fig:e2e-fmnist-chart} tổng hợp kết quả chi tiết từng vòng cùng chỉ số tốt nhất của cả 4 kịch bản
+đối chứng 1-1 trên Fashion-MNIST thu gọn với mốc tham chiếu gốc $m_0 = 0.688$ theo chiều
+\texttt{maximize}.
 
 \begin{table}[htbp]
 \centering
-\caption{Đối chứng 1-1 bốn kịch bản giữa \texttt{baseline} (4p thuần) và
-\texttt{proposed} (6p) trên Fashion-MNIST thu gọn ($m_0 = 0.688\uparrow$,
-\texttt{seed = 0}, \texttt{gemini-flash-lite-latest}). Ký hiệu ``Rej.'' chỉ vòng
+\caption{Đối chứng 1-1 bốn kịch bản giữa \texttt{baseline} và
+\texttt{proposed} trên Fashion-MNIST thu gọn với $m_0 = 0.688\uparrow$,
+\texttt{seed = 0} và \texttt{gemini-flash-lite-latest}. Ký hiệu ``Rej.'' chỉ vòng
 dừng chủ động tại Gate~1.}
 \label{tab:e2e-fmnist}
 \scriptsize
@@ -305,64 +294,71 @@ dừng chủ động tại Gate~1.}
 \textbf{Exps} & \textbf{Calls} \\
 \midrule
 \multirow{2}{*}{1. Đơn ý tưởng}
-  & \texttt{baseline} (4p) & 0.756 ($+0.068$) & 0.776 ($+0.088$) & 0.712 ($+0.024$) & 0.776 & 3/3 & 18 \\
-  & \texttt{proposed} (6p) & 0.756 ($+0.068$) & 0.792 ($+0.104$) & 0.808 ($+0.120$) & \textbf{0.808} & 3/3 & 19 \\
+  & \texttt{baseline} & 0.756 ($+0.068$) & 0.776 ($+0.088$) & 0.712 ($+0.024$) & 0.776 & 3/3 & 18 \\
+  & \texttt{proposed} & 0.756 ($+0.068$) & 0.792 ($+0.104$) & 0.808 ($+0.120$) & \textbf{0.808} & 3/3 & 19 \\
 \midrule
-\multirow{2}{*}{2. Đa ý tưởng (3)}
-  & \texttt{baseline} (4p) & 0.756 ($+0.068$) & 0.730 ($+0.042$) & 0.690 ($+0.002$) & 0.756 & 3/3 & 38 \\
-  & \texttt{proposed} (6p) & 0.602 ($-0.086$) & 0.756 ($+0.068$) & 0.792 ($+0.104$) & \textbf{0.792} & 3/3 & 34 \\
+\multirow{2}{*}{2. Đa ý tưởng}
+  & \texttt{baseline} & 0.756 ($+0.068$) & 0.730 ($+0.042$) & 0.690 ($+0.002$) & 0.756 & 3/3 & 38 \\
+  & \texttt{proposed} & 0.602 ($-0.086$) & 0.756 ($+0.068$) & 0.792 ($+0.104$) & \textbf{0.792} & 3/3 & 34 \\
 \midrule
 \multirow{2}{*}{3. Gate-1 Reject}
-  & \texttt{baseline} (4p) & Rej.             & 0.860 ($+0.172$) & 0.854 ($+0.166$) & 0.860 & 2/2 & 18 \\
-  & \texttt{proposed} (6p) & Rej.             & 0.860 ($+0.172$) & 0.880 ($+0.192$) & \textbf{0.880} & 2/2 & \textbf{15} \\
+  & \texttt{baseline} & Rej.             & 0.860 ($+0.172$) & 0.854 ($+0.166$) & 0.860 & 2/2 & 18 \\
+  & \texttt{proposed} & Rej.             & 0.860 ($+0.172$) & 0.880 ($+0.192$) & \textbf{0.880} & 2/2 & \textbf{15} \\
 \midrule
 \multirow{2}{*}{4. Expert Steering}
-  & \texttt{baseline} (4p) & 0.756 ($+0.068$) & 0.874 ($+0.186$) & 0.786 ($+0.098$) & 0.874 & 3/3 & 17 \\
-  & \texttt{proposed} (6p) & 0.756 ($+0.068$) & 0.868 ($+0.180$) & 0.885 ($+0.197$) & \textbf{0.885} & 3/3 & 18 \\
+  & \texttt{baseline} & 0.756 ($+0.068$) & 0.874 ($+0.186$) & 0.786 ($+0.098$) & 0.874 & 3/3 & 17 \\
+  & \texttt{proposed} & 0.756 ($+0.068$) & 0.868 ($+0.180$) & 0.885 ($+0.197$) & \textbf{0.885} & 3/3 & 18 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.86\textwidth]{chart_fmnist_1to1.png}
+\caption{So sánh độ chính xác tốt nhất giữa vòng lặp cơ sở và vòng lặp đề xuất trên bốn kịch bản của Fashion-MNIST thu gọn.}
+\label{fig:e2e-fmnist-chart}
+\end{figure}
+
 Trên Fashion-MNIST, toàn bộ \textbf{22/22 thí nghiệm sandbox} đều chạy thành
-công hợp lệ (\texttt{success = true}, thời gian \texttt{6.10--38.77}~giây/vòng
-nhờ cache dữ liệu dùng chung \texttt{FMNIST\_DATA\_DIR}). Chế độ
-\texttt{proposed} (6p) vượt trội hơn \texttt{baseline} (4p thuần) ở \textbf{cả
+công hợp lệ với \texttt{success = true} và thời gian từ \texttt{6.10} đến \texttt{38.77}~giây mỗi vòng
+nhờ cache dữ liệu dùng chung \texttt{FMNIST\_DATA\_DIR}. Chế độ
+\texttt{proposed} vượt trội hơn \texttt{baseline} ở \textbf{cả
 4/4 kịch bản đối chứng}:
 \begin{itemize}[itemsep=2pt,topsep=3pt]
-    \item \textbf{Tính ổn định hội tụ:} Ở cả 4 kịch bản, \texttt{baseline} (4p)
-    đều bị suy giảm ở vòng cuối (\texttt{0.776 -> 0.712}, \texttt{0.756 -> 0.690},
-    \texttt{0.860 -> 0.854} và \texttt{0.874 -> 0.786}). Ngược lại,
-    \texttt{proposed} (6p) tăng đều tới vòng~3 ở cả 4 kịch bản (\texttt{0.808},
-    \texttt{0.792}, \texttt{0.880} và kỷ lục \texttt{0.885}).
-    \item \textbf{Kịch bản 2, chế độ đa ý tưởng, với \texttt{ideas\_per\_iteration = 3}:}
+    \item \textbf{Tính ổn định hội tụ:} Ở cả 4 kịch bản, \texttt{baseline}
+    đều bị suy giảm ở vòng cuối, lần lượt giảm từ \texttt{0.776} xuống \texttt{0.712}, từ \texttt{0.756} xuống \texttt{0.690},
+    từ \texttt{0.860} xuống \texttt{0.854} và từ \texttt{0.874} xuống \texttt{0.786}. Ngược lại,
+    \texttt{proposed} tăng đều tới vòng~3 ở cả 4 kịch bản, đạt \texttt{0.808},
+    \texttt{0.792}, \texttt{0.880} và mức cao nhất là \texttt{0.885}.
+    \item \textbf{Kịch bản 2, chế độ đa ý tưởng với \texttt{ideas\_per\_iteration = 3}:}
     Cả hai chế độ đều kích hoạt SelectionStrategy ở chế độ \texttt{novelty\_first} để loại
-    bỏ ứng viên \texttt{is\_novel = false}. Ở \texttt{proposed} (6p), vòng~1
-    chạy ứng viên mới bị âm (\texttt{0.602}, $\Delta = -0.086$, bị
-    \texttt{ReviewAgent} hạ \texttt{4.0/10}, \texttt{accepted = false} và $M_t$
-    ghi vào \texttt{dead\_ends}), sau đó hồi phục tăng lên \texttt{0.756 -> 0.792}
-    (\texttt{34}~calls); còn \texttt{baseline} (4p) giảm liên tiếp về
-    \texttt{0.690} (\texttt{38}~calls).
-    \item \textbf{Kịch bản 3 và 4, tức chế độ Co-pilot chủ động:} Gate-1 Reject giúp
-    \texttt{proposed} đạt \texttt{0.880} ($\Delta = +0.192$, \texttt{9.5/10})
-    với chi phí thấp nhất (\texttt{15}~calls, chỉ 2~thí nghiệm). Expert Steering
-    đưa \texttt{proposed} lên kỷ lục \texttt{0.885} ($\Delta = +0.197$,
-    \texttt{test\_loss} giảm xuống \texttt{0.344}, \texttt{18}~calls) sau hai
-    bước chẩn đoán thực tế (khắc phục underfit lên \texttt{0.868}, rồi thêm
-    regularization chống overfit nhẹ lên \texttt{0.885}); ở cùng cặp ghi chú
-    này, \texttt{baseline} (4p) nhảy lên \texttt{0.874} ở vòng~2 nhưng tụt xuống
+    bỏ ứng viên \texttt{is\_novel = false}. Ở \texttt{proposed}, vòng~1
+    chạy ứng viên mới bị suy giảm về \texttt{0.602} với $\Delta = -0.086$, nên bị
+    ReviewAgent hạ xuống \texttt{4.0/10}, đặt \texttt{accepted = false} và bộ nhớ tích lũy $M$
+    ghi hướng này vào \texttt{dead\_ends}. Nhờ đó, hệ thống hồi phục tăng lên \texttt{0.756} rồi \texttt{0.792}
+    với \texttt{34} lượt gọi LLM. Trong khi đó, \texttt{baseline} giảm liên tiếp về
+    \texttt{0.690} dù tốn \texttt{38} lượt gọi.
+    \item \textbf{Kịch bản 3 và 4, chế độ Co-pilot chủ động:} Gate-1 Reject giúp
+    \texttt{proposed} đạt \texttt{0.880} với $\Delta = +0.192$ và điểm phản biện \texttt{9.5/10}
+    nhưng chi phí thấp nhất, chỉ tốn \texttt{15} lượt gọi và 2~thí nghiệm. Expert Steering
+    đưa \texttt{proposed} lên mức cao nhất là \texttt{0.885} với $\Delta = +0.197$,
+    \texttt{test\_loss} giảm xuống \texttt{0.344} và \texttt{18} lượt gọi sau hai
+    bước chẩn đoán thực tế gồm khắc phục underfit lên \texttt{0.868}, rồi thêm
+    regularization chống overfit nhẹ lên \texttt{0.885}. Ở cùng cặp ghi chú
+    này, \texttt{baseline} nhảy lên \texttt{0.874} ở vòng~2 nhưng tụt xuống
     \texttt{0.786} ở vòng~3.
 \end{itemize}
 
 \subsubsection{Toy Diffusion 2D}
 
-Bảng~\ref{tab:e2e-toy} tổng hợp kết quả đối chứng 1-1 trên Toy Diffusion 2D
-($m_0 = 1.3866$, chiều \texttt{minimize}).
+Bảng~\ref{tab:e2e-toy} và Hình~\ref{fig:e2e-toy-chart} tổng hợp kết quả đối chứng 1-1 trên Toy Diffusion 2D
+với mốc tham chiếu gốc $m_0 = 1.3866$ theo chiều \texttt{minimize}.
 
 \begin{table}[htbp]
 \centering
-\caption{Đối chứng 1-1 bốn kịch bản giữa \texttt{baseline} (4p thuần) và
-\texttt{proposed} (6p) trên Toy Diffusion 2D ($m_0 = 1.3866\downarrow$,
-\texttt{seed = 0}, \texttt{gemini-flash-lite-latest}).}
+\caption{Đối chứng 1-1 bốn kịch bản giữa \texttt{baseline} và
+\texttt{proposed} trên Toy Diffusion 2D với $m_0 = 1.3866\downarrow$,
+\texttt{seed = 0} và \texttt{gemini-flash-lite-latest}.}
 \label{tab:e2e-toy}
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
@@ -376,95 +372,106 @@ Bảng~\ref{tab:e2e-toy} tổng hợp kết quả đối chứng 1-1 trên Toy D
 \textbf{Exps} & \textbf{Calls} \\
 \midrule
 \multirow{2}{*}{1. Đơn ý tưởng}
-  & \texttt{baseline} (4p) & 1.113 ($+0.273$) & 1.129 ($+0.258$) & 1.242 ($+0.145$) & \textbf{1.113} & 3/3 & 17 \\
-  & \texttt{proposed} (6p) & 1.314 ($+0.072$) & 1.138 ($+0.249$) & 1.407 ($-0.021$) & 1.138 & 3/3 & 19 \\
+  & \texttt{baseline} & 1.113 ($+0.273$) & 1.129 ($+0.258$) & 1.242 ($+0.145$) & \textbf{1.113} & 3/3 & 17 \\
+  & \texttt{proposed} & 1.314 ($+0.072$) & 1.138 ($+0.249$) & 1.407 ($-0.021$) & 1.138 & 3/3 & 19 \\
 \midrule
-\multirow{2}{*}{2. Đa ý tưởng (3)}
-  & \texttt{baseline} (4p) & 1.177 ($+0.210$) & 1.398 ($-0.011$) & 1.213 ($+0.174$) & 1.177 & 3/3 & 36 \\
-  & \texttt{proposed} (6p) & 1.534 ($-0.148$) & 1.318 ($+0.068$) & 1.167 ($+0.220$) & \textbf{1.167} & 3/3 & 38 \\
+\multirow{2}{*}{2. Đa ý tưởng}
+  & \texttt{baseline} & 1.177 ($+0.210$) & 1.398 ($-0.011$) & 1.213 ($+0.174$) & 1.177 & 3/3 & 36 \\
+  & \texttt{proposed} & 1.534 ($-0.148$) & 1.318 ($+0.068$) & 1.167 ($+0.220$) & \textbf{1.167} & 3/3 & 38 \\
 \midrule
 \multirow{2}{*}{3. Gate-1 Reject}
-  & \texttt{baseline} (4p) & Rej.             & 0.736 ($+0.650$) & 0.584 ($+0.803$) & 0.584 & 2/2 & 16 \\
-  & \texttt{proposed} (6p) & Rej.             & 0.576 ($+0.810$) & 0.736 ($+0.650$) & \textbf{0.576} & 2/2 & \textbf{15} \\
+  & \texttt{baseline} & Rej.             & 0.736 ($+0.650$) & 0.584 ($+0.803$) & 0.584 & 2/2 & 16 \\
+  & \texttt{proposed} & Rej.             & 0.576 ($+0.810$) & 0.736 ($+0.650$) & \textbf{0.576} & 2/2 & \textbf{15} \\
 \midrule
 \multirow{2}{*}{4. Expert Steering}
-  & \texttt{baseline} (4p) & 1.247 ($+0.140$) & 0.429 ($+0.958$) & 0.599 ($+0.788$) & \textbf{0.429} & 3/3 & 17 \\
-  & \texttt{proposed} (6p) & 1.090 ($+0.296$) & 0.628 ($+0.759$) & 0.748 ($+0.639$) & 0.628 & 3/3 & 19 \\
+  & \texttt{baseline} & 1.247 ($+0.140$) & 0.429 ($+0.958$) & 0.599 ($+0.788$) & \textbf{0.429} & 3/3 & 17 \\
+  & \texttt{proposed} & 1.090 ($+0.296$) & 0.628 ($+0.759$) & 0.748 ($+0.639$) & 0.628 & 3/3 & 19 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.86\textwidth]{chart_toy_1to1.png}
+\caption{So sánh độ phân kỳ KL tốt nhất giữa vòng lặp cơ sở và vòng lặp đề xuất trên bốn kịch bản của Toy Diffusion 2D.}
+\label{fig:e2e-toy-chart}
+\end{figure}
+
 Trên Toy Diffusion 2D, toàn bộ \textbf{22/22 thí nghiệm sandbox} đều chạy thành
-công hợp lệ (\texttt{6.30--33.44}~giây/vòng). Kết quả đối chứng hai chế độ ghi
+công hợp lệ với thời gian từ \texttt{6.30} đến \texttt{33.44}~giây mỗi vòng. Kết quả đối chứng hai chế độ ghi
 nhận hai hiện tượng đáng chú ý:
 \begin{itemize}[itemsep=2pt,topsep=3pt]
-    \item \textbf{Sai lệch đánh giá nghiêm trọng ở \texttt{baseline} (4p) khi
-    thiếu neo $B_0$ ($G$):} Dù nhiều vòng của \texttt{baseline} (4p) hạ KL rất
-    mạnh, nhưng vì không được cấp $B_0$, \texttt{ReviewAgent} đã bác bỏ nhầm
-    hàng loạt kết quả cải thiện tốt: bác bỏ nhầm cả 3/3 vòng ở Kịch bản~1
-    (\texttt{1.113}, \texttt{1.129}, \texttt{1.242} đều \texttt{accepted = false}),
-    2/2 vòng dương ở Kịch bản~2 (\texttt{1.177}, \texttt{1.213}), vòng~3 Kịch
-    bản~3 (\texttt{0.584}, chấm \texttt{7.5/10} nhưng vẫn đặt
-    \texttt{accepted = false}) và vòng~1, vòng~3 Kịch bản~4 (\texttt{1.247},
-    \texttt{0.599}). Tính chung cả hai bài toán, \texttt{baseline} (4p) bị
-    \texttt{ReviewAgent} bác bỏ nhầm tới \textbf{13/21 vòng cải thiện dương
-    ($\approx 62\%$)}.
-    \item \textbf{Tính chính xác phản biện của \texttt{proposed} (6p) và kết quả
-    tốt nhất ở Co-pilot:} Ở \texttt{proposed} (6p), mọi vòng cải thiện dương
-    ($\Delta > 0$) đều được chấp thuận đúng (\texttt{8.5--9.5/10}) và \textbf{3/3
-    vòng suy giảm ($\Delta \le 0$)} trên cả hai bài toán đều bị từ chối chính xác
-    (\texttt{4.0/10}, \texttt{accepted = false}). Về điểm số thuần trên 1 hạt
-    giống, \texttt{proposed} (6p) nhỉnh hơn ở Kịch bản~2 (\texttt{1.167} vs.
-    \texttt{1.177}) và Kịch bản~3 (\texttt{0.576} vs. \texttt{0.584}, ít call
-    hơn), trong khi \texttt{baseline} (4p) đạt tốt hơn ở Kịch bản~1
-    (\texttt{1.113} vs. \texttt{1.138}) và đạt mức KL thấp nhất toàn đợt là
-    \texttt{0.429} ở vòng~2 Kịch bản~4 nhờ tiếp thu trực tiếp ghi chú chuyên gia
-    (cho thấy khi con người chỉ rõ kiến trúc và lịch huấn luyện, biến thiên sinh
-    mã của LLM trên 1 hạt giống có thể tạo ra bước nhảy rất lớn ở cả hai chế độ).
+    \item \textbf{Sai lệch đánh giá nghiêm trọng ở \texttt{baseline} khi
+    thiếu mốc tham chiếu gốc $B_0$ trong $G$:} Dù nhiều vòng của \texttt{baseline} hạ KL rất
+    mạnh, nhưng vì không được cấp $B_0$, ReviewAgent đã bác bỏ nhầm
+    hàng loạt kết quả cải thiện tốt. Cụ thể, hệ thống bác bỏ nhầm cả 3/3 vòng ở Kịch bản~1
+    với các mức \texttt{1.113}, \texttt{1.129}, \texttt{1.242} đều nhận \texttt{accepted = false},
+    bác bỏ nhầm 2/2 vòng dương ở Kịch bản~2 là \texttt{1.177} và \texttt{1.213}, vòng~3 Kịch
+    bản~3 đạt \texttt{0.584} với điểm \texttt{7.5/10} nhưng vẫn đặt
+    \texttt{accepted = false}, cùng vòng~1 và vòng~3 Kịch bản~4 là \texttt{1.247} và
+    \texttt{0.599}. Tính chung cả hai bài toán, \texttt{baseline} bị
+    ReviewAgent bác bỏ nhầm tới \textbf{13/21 vòng cải thiện dương}, xấp xỉ \textbf{62\%}.
+    \item \textbf{Tính chính xác phản biện của \texttt{proposed} và kết quả
+    tốt nhất ở Co-pilot:} Ở \texttt{proposed}, mọi vòng cải thiện dương
+    với $\Delta > 0$ đều được chấp thuận đúng ở mức \texttt{8.5--9.5/10} và \textbf{3/3
+    vòng suy giảm} với $\Delta \le 0$ trên cả hai bài toán đều bị từ chối chính xác
+    ở mức \texttt{4.0/10} với \texttt{accepted = false}. Về điểm số thuần trên 1 hạt
+    giống, \texttt{proposed} nhỉnh hơn ở Kịch bản~2 với \texttt{1.167} so với
+    \texttt{1.177} và ở Kịch bản~3 với \texttt{0.576} so với \texttt{0.584} cùng số lượt gọi ít
+    hơn. Ngược lại, \texttt{baseline} đạt tốt hơn ở Kịch bản~1 với
+    \texttt{1.113} so với \texttt{1.138} và đạt mức KL thấp nhất toàn đợt là
+    \texttt{0.429} ở vòng~2 Kịch bản~4 nhờ tiếp thu trực tiếp ghi chú chuyên gia. Điều này cho thấy khi con người chỉ rõ kiến trúc và lịch huấn luyện, biến thiên sinh mã của LLM trên một hạt giống có thể tạo ra bước nhảy rất lớn ở cả hai chế độ.
 \end{itemize}
 
-\subsubsection{Co-pilot Mode Verification (Gates 1--3) and Reproducibility}
+\paragraph{Phân tích nguyên nhân kỹ thuật từ bản vá mã nguồn ở hai kịch bản \texttt{baseline} cho kết quả tốt hơn.}\mbox{}\par
+Đối chiếu trực tiếp các tệp \texttt{diff\_patch} sinh ra trên đĩa cho thấy hai nguyên nhân cụ thể dù cả hai chế độ dùng chung mẫu lời nhắc của IdeaGenerator:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Ở Kịch bản 1 (\texttt{1.113} so với \texttt{1.138}):} Ngay tại vòng~1, \texttt{baseline} đã gộp cùng lúc hai thay đổi lớn là tăng gấp đôi số bước khuếch tán từ 50 lên 100 và tăng gấp đôi số bước huấn luyện từ 1\,500 lên 3\,000, nên đạt mức \texttt{1.113} ngay vòng đầu trước khi tụt dần ở vòng~2 và vòng~3. Trong khi đó, \texttt{proposed} bám sát nguyên tắc thay đổi từng yếu tố một nên chưa kịp kết hợp cả hai trong giới hạn chỉ 3~vòng lặp. Điều này lý giải trực tiếp vì sao giai đoạn ĐATN cần bổ sung toán tử kết hợp \texttt{COMBINE} trong $\mathcal{O}$ và mở rộng số vòng chạy.
+    \item \textbf{Ở Kịch bản 4 (\texttt{0.429} so với \texttt{0.628}):} Dù nhận cùng một ghi chú điều hướng của chuyên gia, tại vòng~2 tác tử sinh ra cho \texttt{baseline} một kiến trúc mạng gọn chỉ gồm một khối residual chạy trong 13.91~giây nên hội tụ nhanh hơn trong 4\,000~bước huấn luyện. Ngược lại, \texttt{proposed} sinh kiến trúc sâu hơn gồm hai khối residual chạy trong 20.29~giây với nhiều tham số hơn nên chưa hội tụ sâu bằng trong cùng số bước. Bên cạnh đó, phiên bản hiện tại vẫn vá trực tiếp từ tệp \texttt{train.py} gốc thay vì kế thừa thẳng mã nguồn tốt nhất của vòng trước, khiến biến thiên kiến trúc khi LLM sinh mã tác động trực tiếp đến kết quả cuối cùng.
+\end{itemize}
+
+\subsubsection{Co-pilot Mode Verification and Reproducibility}
 \label{sec:copilot-repro}
 
 \paragraph{Kiểm chứng luồng tương tác Co-pilot gồm Gate 1, Gate 2 và Gate 3.}
 Trên toàn bộ các đợt chạy bật cờ \texttt{--interactive}, bộ điều phối tạm dừng
-đúng tại cả ba điểm kiểm soát trên mỗi vòng lặp, gồm \texttt{gate\_1\_hypothesis},
+đúng tại cả ba cổng kiểm soát trên mỗi vòng lặp, gồm \texttt{gate\_1\_hypothesis},
 \texttt{gate\_2\_experiment} và \texttt{gate\_3\_review}, lưu nguyên văn quyết
-định duyệt/từ chối và nội dung \texttt{steering\_notes} vào trường
+định duyệt hay từ chối và nội dung \texttt{steering\_notes} vào trường
 \texttt{human\_feedback} của \texttt{iteration\_001..003.json}. Ở cả 4 đợt
 Gate-1 Reject, từ chối tại Gate~1 bỏ qua chính xác bước thực thi sandbox và phản
 biện vòng~1, đồng thời truyền ghi chú sang vòng~2.
 
-\paragraph{Thống kê tự sửa lỗi ($K \le 3$), nguồn arXiv và thời gian thực thi.}
-Quét trực tiếp toàn bộ \textbf{16/16 đợt chạy} (44~thí nghiệm sandbox và 4~vòng
-dừng tại Gate~1): \textbf{42/44} thí nghiệm hoàn tất hợp lệ ngay lượt đầu
-(\texttt{attempt 1/4}) và \textbf{2/44} thí nghiệm kích hoạt thành công cơ chế
-tự sửa lỗi (\texttt{attempt $\ge$ 2}) trước khi ghi \texttt{metrics.json}. Trên
-Toy Diffusion 2D, \textbf{35/36} lượt kiểm tra tính mới lưu được URL arXiv thật
-(trung bình \texttt{2.92} URL/lượt; duy nhất 1 lượt trả rỗng và bị đặt
-\texttt{is\_novel = false} đúng quy tắc). Thời gian thực thi báo cáo theo trường
-\texttt{execution\_time\_seconds} của từng sandbox (\texttt{6.10--38.77}~giây,
-dưới trần 120~giây); tổng thời gian tường của cả phiên chưa được ghi tự động vào
+\paragraph{Thống kê tự sửa lỗi với $K \le 3$, nguồn arXiv và thời gian thực thi.}
+Quét trực tiếp toàn bộ \textbf{16/16 đợt chạy} gồm 44~thí nghiệm sandbox và 4~vòng
+dừng tại Gate~1 cho thấy \textbf{42/44} thí nghiệm hoàn tất hợp lệ ngay lượt đầu
+\texttt{attempt 1/4}, còn \textbf{2/44} thí nghiệm kích hoạt thành công cơ chế
+tự sửa lỗi từ lượt hai trở đi trước khi ghi \texttt{metrics.json}. Trên
+Toy Diffusion 2D, \textbf{35/36} lượt kiểm tra tính mới lưu được URL arXiv chính thống
+với trung bình \texttt{2.92} URL mỗi lượt, chỉ duy nhất 1 lượt trả rỗng và bị đặt
+\texttt{is\_novel = false} đúng quy tắc. Thời gian thực thi báo cáo theo trường
+\texttt{execution\_time\_seconds} của từng sandbox nằm trong khoảng \texttt{6.10--38.77}~giây,
+thấp hơn giới hạn là 120~giây. Hiện tổng thời gian tường của cả phiên chưa được ghi tự động vào
 JSON.
 
-\paragraph{Kiểm chứng tái lập độc lập (\texttt{Reproducibility}).}
+\paragraph{Kiểm chứng tái lập độc lập.}
 Để kiểm tra khả năng tái lập thực tế, nhóm chép độc lập hai tệp
-\texttt{train.py} đã lưu của vòng tốt nhất từ đợt chạy cơ bản
-(\path{runs/eval_copilot_fmnist_3/iter_003_...} và
-\path{runs/eval_copilot_toy_3/iter_002_...}) sang thư mục mới
-\path{runs/repro_check/} và thực thi lại trực tiếp trên cùng hạt giống
-\texttt{seed = 0} (ghi nhận đây là phép chạy lại trực tiếp script
+\texttt{train.py} đã lưu của vòng tốt nhất từ đợt chạy cơ bản tại
+\path{runs/eval_copilot_fmnist_3/iter_003_...} và
+\path{runs/eval_copilot_toy_3/iter_002_...} sang thư mục mới
+\path{runs/repro_check/}, rồi thực thi lại trực tiếp trên cùng hạt giống
+\texttt{seed = 0}. Lưu ý đây là phép chạy lại trực tiếp tệp
 \texttt{train.py} đã lưu, chưa thực hiện bước áp \texttt{diff\_patch} ngược lên
-mã mốc gốc):
+mã mốc tham chiếu gốc:
 \begin{itemize}[itemsep=1pt,topsep=2pt]
-    \item \textbf{Fashion-MNIST (\path{runs/repro_check/fmnist/train.py}):}
-    Tái lập ra đúng \texttt{test\_accuracy = 0.808} (khớp 100\% với
-    \texttt{metrics.json} ban đầu; thời gian chạy trực tiếp \texttt{6.85}~giây
+    \item \textbf{Fashion-MNIST tại \path{runs/repro_check/fmnist/train.py}:}
+    Tái lập ra đúng \texttt{test\_accuracy = 0.808}, khớp 100\% với
+    \texttt{metrics.json} ban đầu. Thời gian chạy trực tiếp là \texttt{6.85}~giây,
     nhanh hơn mức \texttt{11.34}~giây trong bảng do không tính chi phí khởi tạo
-    subprocess và trích xuất diff của \texttt{SandboxRunner}).
-    \item \textbf{Toy Diffusion 2D (\path{runs/repro_check/toy/train.py}):}
-    Tái lập ra đúng \texttt{kl\_divergence = 1.1380271058927225} (khớp tuyệt đối
-    tới từng chữ số thập phân).
+    subprocess và trích xuất diff của \texttt{SandboxRunner}.
+    \item \textbf{Toy Diffusion 2D tại \path{runs/repro_check/toy/train.py}:}
+    Tái lập ra đúng \texttt{kl\_divergence = 1.1380271058927225}, khớp tuyệt đối
+    tới từng chữ số thập phân.
 \end{itemize}
 
 \subsection{\textbf{Discussion and Limitations}}
@@ -474,14 +481,14 @@ mã mốc gốc):
 \texttt{ESR = 100\%} và 2 lần tự sửa lỗi thành công, cạnh nhau rút ra bốn nhận
 định khách quan:
 \begin{enumerate}[itemsep=2pt,topsep=3pt]
-    \item \textbf{Giá trị cốt lõi của neo $G$ và bộ nhớ $M_t$ nằm ở độ ổn định
-    hội tụ và độ chính xác phản biện:} Trên Fashion-MNIST, \texttt{proposed} (6p)
-    vượt \texttt{baseline} (4p) ở cả 4/4 kịch bản và tăng đều tới vòng cuối,
-    trong khi \texttt{baseline} (4p) đều tụt dốc ở vòng~3. Trên Toy Diffusion~2D,
-    thiếu $B_0$ khiến \texttt{ReviewAgent} của \texttt{baseline} (4p) bác bỏ
-    nhầm tới \textbf{13/21 vòng cải thiện dương ($\approx 62\%$)} trên toàn bộ
-    đợt đo, còn \texttt{proposed} (6p) phân định chính xác cả vòng dương lẫn 3/3
-    vòng âm ($\Delta \le 0$).
+    \item \textbf{Vai trò chính của neo $G$ và bộ nhớ tích lũy $M$ nằm ở độ ổn định
+    hội tụ và độ chính xác phản biện:} Trên Fashion-MNIST, \texttt{proposed}
+    vượt \texttt{baseline} ở cả 4/4 kịch bản và tăng đều tới vòng cuối,
+    trong khi \texttt{baseline} đều tụt dốc ở vòng~3. Trên Toy Diffusion~2D,
+    thiếu $B_0$ khiến ReviewAgent của \texttt{baseline} bác bỏ
+    nhầm tới \textbf{13/21 vòng cải thiện dương}, xấp xỉ 62\%, trên toàn bộ
+    đợt đo, còn \texttt{proposed} phân định chính xác cả vòng dương lẫn 3/3
+    vòng suy giảm với $\Delta \le 0$.
     \item \textbf{Co-pilot chủ động tạo bước nhảy hiệu năng lớn nhất cho cả hai
     chế độ:} So với chạy tự động hay duyệt \texttt{y} thụ động, ở mức
     \texttt{0.776--0.808} trên Fashion-MNIST và \texttt{1.113--1.138} trên Toy
@@ -489,27 +496,26 @@ mã mốc gốc):
     \texttt{0.860--0.885} và hạ KL xuống \texttt{0.429--0.628}. Trong đó,
     \textbf{Gate-1 Reject} vừa đạt hiệu năng cao, là \texttt{0.880} và
     \texttt{0.576} ở \texttt{proposed}, vừa tiết kiệm chi phí nhất,
-    với \texttt{15--16} calls và chỉ 2 thí nghiệm.
+    với \texttt{15--16} lượt gọi và chỉ 2 thí nghiệm.
     \item \textbf{Đánh đổi của lọc đa ý tưởng, với \texttt{ideas\_per\_iteration = 3}:}
     SelectionStrategy ở chế độ \texttt{novelty\_first} lọc bỏ chính xác các ứng viên
     \texttt{is\_novel = false} nhưng tăng gần gấp đôi chi phí gọi LLM,
-    lên \texttt{34--38} calls, và có thể loại sớm các cải tiến nền tảng quen thuộc
-    ở vòng đầu, khiến vòng~1 của \texttt{proposed} bị âm trước khi $M_t$ giúp hồi
+    lên \texttt{34--38} lượt gọi, và có thể loại sớm các cải tiến nền tảng quen thuộc
+    ở vòng đầu, khiến vòng~1 của \texttt{proposed} bị suy giảm trước khi bộ nhớ tích lũy $M$ giúp hồi
     phục ở vòng 2--3.
     \item \textbf{Biến thiên sinh mã ở quy mô 1 hạt giống:} Việc
-    \texttt{baseline} (4p) đạt \texttt{1.113} ở Kịch bản~1 và \texttt{0.429}
-    ở Kịch bản~4 trên Toy Diffusion~2D nhắc nhở trung thực rằng ở quy mô 3~vòng /
+    \texttt{baseline} đạt \texttt{1.113} ở Kịch bản~1 và \texttt{0.429}
+    ở Kịch bản~4 trên Toy Diffusion~2D nhắc nhở trung thực rằng ở quy mô 3~vòng trên
     1~hạt giống, một phương án sinh mã tốt từ LLM kèm gợi ý chuyên gia vẫn có thể
-    vượt trội cục bộ dù thiếu $M_t$; cần chạy dài hơn (8--15 vòng) và nhiều hạt
-    giống để kết luận thống kê.
+    vượt trội cục bộ dù thiếu bộ nhớ tích lũy $M$. Vì vậy, cần chạy dài hơn từ 8 đến 15 vòng trên nhiều hạt
+    giống để đưa ra kết luận thống kê.
 \end{enumerate}
 
-Song song với các kết quả trên, nhóm thẳng thắn ghi nhận năm giới hạn cốt lõi
-trong phạm vi ĐACN:
+Song song với các kết quả trên, nhóm còn nhận ra những hạn chế trong phạm vi ĐACN:
 \begin{enumerate}[itemsep=2pt,topsep=3pt]
-    \item \textbf{Quy mô 3 vòng lặp và 1 hạt giống, với \texttt{seed = 0}:} Đủ để
+    \item \textbf{Quy mô 3 vòng lặp và 1 hạt giống với \texttt{seed = 0}:} Đủ để
     kiểm chứng cơ chế và đối chứng 1-1 bước đầu, chưa đủ độ dài từ 8 đến 15 vòng hay
-    lặp đa hạt giống từ 3 đến 5 seeds để khẳng định ưu thế thống kê.
+    lặp đa hạt giống từ 3 đến 5 hạt giống để khẳng định ưu thế thống kê.
     \item \textbf{Tính mới tương đối và phụ thuộc nguồn API:} Kết luận
     \texttt{is\_novel} chỉ dựa trên tối đa 3 tóm tắt trả về từ arXiv, hoặc từ nhánh
     dự phòng OpenAlex khi \texttt{export.arxiv.org} trả HTTP~403.
@@ -518,11 +524,11 @@ trong phạm vi ĐACN:
     chưa áp ngược \texttt{diff\_patch} lên mã của mốc tham chiếu gốc, và JSON chưa ghi tổng
     thời gian tường cả phiên.
     \item \textbf{Độ nhạy thước đo của bài toán thu gọn:} Tập kiểm tra 500~ảnh
-    của Fashion-MNIST có bước nhảy \texttt{0.002}/ảnh; số đo KL của Toy
-    Diffusion~2D phụ thuộc lưới histogram $32 \times 32$.
-    \item \textbf{Phần mở rộng dành cho ĐATN:} Hai tham số còn lại của mô hình
-    8+ tham số gồm \texttt{CausalDiagnosis} $D_t$ để tách lỗi mã khỏi giả thuyết
-    sai, và \texttt{EvolutionOperator} $\mathcal{O}_t$ trên cây \texttt{TreeNode},
-    hạch toán chi phí USD thực tế ($B_t$) và cô lập container Docker
+    của Fashion-MNIST có bước nhảy \texttt{0.002} cho mỗi ảnh. Trong khi đó, số đo KL của Toy
+    Diffusion~2D phụ thuộc vào lưới histogram $32 \times 32$.
+    \item \textbf{Phần mở rộng dành cho ĐATN:} Hai tham số còn lại của vòng lặp cải tiến
+    8+ tham số gồm \texttt{CausalDiagnosis} $D$ để tách lỗi mã khỏi giả thuyết
+    sai, và \texttt{EvolutionOperator} $\mathcal{O}$ trên cây \texttt{TreeNode},
+    cùng hạch toán chi phí USD thực tế $B$ và cô lập container Docker
     với \texttt{network=none} trên Cloud GPU thuộc lộ trình ĐATN.
 \end{enumerate}
