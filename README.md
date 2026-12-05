@@ -13,7 +13,7 @@
 [![Pydantic](https://img.shields.io/badge/Pydantic-v2-E92063)](https://docs.pydantic.dev/)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-73%2F73%20Passing-15803D)](ai-scientist/tests/)
 [![ESR](https://img.shields.io/badge/Sandbox%20ESR-100%25%20(44%2F44)-0E7C7B)](#-controlled-1-to-1-evaluation-16-runs)
-[![Report](https://img.shields.io/badge/Final%20Report-PDF-B91C1C?logo=adobeacrobatreader&logoColor=white)](ai-scientist/report/report.pdf)
+[![Report (VI)](https://img.shields.io/badge/Final%20Report%20(VI)-PDF-B91C1C?logo=adobeacrobatreader&logoColor=white)](ai-scientist/report/DACN_FinalReport_VI.pdf)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 </div>
@@ -168,7 +168,7 @@ python -m src.main --config configs/default.yaml --interactive
 
 ## Documentation
 
-- **Final Report (PDF):** [`ai-scientist/report/report.pdf`](ai-scientist/report/report.pdf)
+- **Final Report — Vietnamese (PDF):** [`ai-scientist/report/DACN_FinalReport_VI.pdf`](ai-scientist/report/DACN_FinalReport_VI.pdf)
 - **Developer Guide & Config Reference:** [`ai-scientist/README.md`](ai-scientist/README.md)
 
 ---
