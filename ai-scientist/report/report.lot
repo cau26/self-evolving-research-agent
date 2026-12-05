@@ -1,1 +1,19 @@
 \babel@toc {english}{}\relax 
+\contentsline {table}{\numberline {2.1}{\ignorespaces So sánh ba hệ thống nghiên cứu tự động được khảo sát.}}{9}{table.caption.14}%
+\contentsline {table}{\numberline {3.1}{\ignorespaces Sáu thước đo và mục tiêu tương ứng.}}{13}{table.caption.19}%
+\contentsline {table}{\numberline {3.2}{\ignorespaces Định nghĩa các tham số trong vòng lặp tự tiến hóa đề xuất.}}{15}{table.caption.20}%
+\contentsline {table}{\numberline {3.3}{\ignorespaces Kiến trúc năm thành phần và ánh xạ tới các mục tiêu của đề tài.}}{17}{table.caption.22}%
+\contentsline {table}{\numberline {4.1}{\ignorespaces Cấu trúc thư mục mã nguồn của hệ thống trong \texttt {ai-scientist/}.}}{21}{table.caption.24}%
+\contentsline {table}{\numberline {4.2}{\ignorespaces Các tình huống thất bại được Sandbox Runner nhận diện.}}{30}{table.caption.32}%
+\contentsline {table}{\numberline {4.3}{\ignorespaces Các trường của \texttt {ExperimentResult} do ExperimentAgent và Sandbox Runner tạo ra.}}{31}{table.caption.34}%
+\contentsline {table}{\numberline {4.4}{\ignorespaces Các trường của tệp \texttt {metrics.json} dùng chung cho hai bài toán.}}{33}{table.caption.38}%
+\contentsline {table}{\numberline {4.5}{\ignorespaces Cấu hình mốc tham chiếu gốc của hai bài toán chuẩn.}}{36}{table.caption.46}%
+\contentsline {table}{\numberline {4.6}{\ignorespaces Các kiểm thử của nhóm tác tử suy luận và truy xuất.}}{37}{table.caption.47}%
+\contentsline {table}{\numberline {4.7}{\ignorespaces Các kiểm thử đơn vị của Experiment Agent và Sandbox Runner.}}{38}{table.caption.48}%
+\contentsline {table}{\numberline {4.8}{\ignorespaces Tổng hợp kết quả kiểm thử tự động toàn hệ thống.}}{39}{table.caption.49}%
+\contentsline {table}{\numberline {5.1}{\ignorespaces Tham số gọi LLM trong mã nguồn (Mục~\ref {sec:e2e-results} thử nghiệm cả \texttt {ideas\_per\_iteration = 1} và \texttt {3}).}}{41}{table.caption.50}%
+\contentsline {table}{\numberline {5.2}{\ignorespaces Số đo mốc tham chiếu gốc của hai bài toán chuẩn, hạt giống 0. Dấu $\downarrow $ chỉ số đo càng thấp càng tốt, dấu $\uparrow $ chỉ số đo càng cao càng tốt.}}{42}{table.caption.51}%
+\contentsline {table}{\numberline {5.3}{\ignorespaces Đối chứng 1-1 bốn kịch bản giữa \texttt {baseline} (4p thuần) và \texttt {proposed} (6p) trên Fashion-MNIST thu gọn ($m_0 = 0.688\uparrow $, \texttt {seed = 0}, \texttt {gemini-flash-lite-latest}). Ký hiệu ``Rej.'' chỉ vòng dừng chủ động tại Gate~1.}}{46}{table.caption.54}%
+\contentsline {table}{\numberline {5.4}{\ignorespaces Đối chứng 1-1 bốn kịch bản giữa \texttt {baseline} (4p thuần) và \texttt {proposed} (6p) trên Toy Diffusion 2D ($m_0 = 1.3866\downarrow $, \texttt {seed = 0}, \texttt {gemini-flash-lite-latest}).}}{47}{table.caption.55}%
+\contentsline {table}{\numberline {B.1}{\ignorespaces Phân công nhiệm vụ các thành viên trong nhóm.}}{58}{table.caption.60}%
+\contentsline {table}{\numberline {B.2}{\ignorespaces Tiến độ thực hiện Đồ án Chuyên ngành theo tuần (HK261, 07/09 -- 06/12/2026).}}{59}{table.caption.61}%

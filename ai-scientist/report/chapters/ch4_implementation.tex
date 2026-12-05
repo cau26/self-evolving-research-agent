@@ -285,21 +285,21 @@ bộ tài liệu khoa học. Việc chuyển ý tưởng đã đánh giá sang E
 
 % ---------------------------------------------------------------------------
 % Phụ trách: Nhân
-\subsubsection{Experiment Agent and Sandbox Runner}
+\subsubsection{ExperimentAgent and Sandbox Runner}
 \label{sec:impl-experiment}
 
-Experiment Agent chịu trách nhiệm biến một ý tưởng $I_t$ thành bằng chứng thực
+ExperimentAgent chịu trách nhiệm biến một ý tưởng $I_t$ thành bằng chứng thực
 nghiệm $E_t$. Tác tử nhận ý tưởng dưới dạng đối tượng \texttt{ResearchIdea} và
 đường dẫn tới mã nguồn của bài toán chuẩn, nhờ LLM viết lại mã theo ý tưởng,
 rồi giao cho Sandbox Runner thực thi. Kết quả trả về là một đối tượng
-\texttt{ExperimentResult}. Hai thành phần được tách riêng: Experiment Agent chỉ
+\texttt{ExperimentResult}. Hai thành phần được tách riêng: ExperimentAgent chỉ
 lo phần sinh và sửa mã, còn Sandbox Runner chỉ lo chạy chương trình và thu
 thập số đo. Cách tách này cho phép kiểm thử Sandbox Runner mà không cần gọi
 LLM.
 
 \paragraph{Quy trình sinh mã và sửa lỗi}
 
-Thuật toán~\ref{alg:experiment} mô tả quy trình của Experiment Agent. Ở lần
+Thuật toán~\ref{alg:experiment} mô tả quy trình của ExperimentAgent. Ở lần
 đầu, LLM nhận giả thuyết, dự đoán quan sát được, kế hoạch sửa mã và toàn bộ mã
 gốc, rồi trả về toàn bộ tệp mới. Nếu chương trình chạy lỗi, nhật ký lỗi được
 đưa lại cho LLM để sửa. Số lần sửa tối đa là $K = 3$, tức tổng cộng tối đa bốn
@@ -308,7 +308,7 @@ trong \texttt{mle-solver} (Mục~\ref{sec:survey-agentlab}), nhằm chặn chi p
 LLM không thể sửa được lỗi.
 
 \begin{algorithm}[htbp]
-\caption{Vòng sinh mã và sửa lỗi của Experiment Agent.}
+\caption{Vòng sinh mã và sửa lỗi của ExperimentAgent.}
 \label{alg:experiment}
 \begin{algorithmic}[1]
 \Require Ý tưởng $I_t$, mã gốc $c_0$, thư mục chạy $w$, số lần sửa tối đa
@@ -348,7 +348,7 @@ của lượt vừa chạy, để lời nhắc sửa lỗi chỉ thấy lỗi hi
 
 Lời nhắc sửa lỗi yêu cầu rõ \emph{không được đổi giả thuyết}. Như vậy mọi thay
 đổi trong vòng sửa lỗi chỉ nhằm làm chương trình chạy được, còn việc thay đổi
-giả thuyết thuộc về Idea Generator ở vòng sau. Ranh giới này giúp phân biệt
+giả thuyết thuộc về IdeaGenerator ở vòng sau. Ranh giới này giúp phân biệt
 thất bại do lỗi mã với thất bại do giả thuyết, một trong các khoảng trống nêu ở
 Mục~\ref{sec:gap}.
 
@@ -356,8 +356,8 @@ Mã gốc của bài toán chuẩn không bao giờ bị ghi đè. Mỗi ý tư�
 riêng, mặc định là \texttt{runs/experiments/<idea\_id>/}. Sau mỗi lần chạy, tác
 tử tính bản khác biệt (unified diff) giữa mã gốc và mã đã sửa để lưu vào
 \texttt{diff\_patch} của \texttt{ExperimentResult}. Bản khác biệt này được hiển
-thị trực tiếp cho người duyệt ở cổng kiểm soát thứ hai (\texttt{gate\_2\_experiment})
-khi bật chế độ Co-pilot, được chuyển vào \texttt{ReviewAgent} để đối chiếu tính
+thị trực tiếp cho người duyệt ở cổng kiểm soát thứ hai \texttt{gate\_2\_experiment}
+khi bật chế độ Co-pilot, được chuyển vào ReviewAgent để đối chiếu tính
 hợp lệ của can thiệp, và được lưu bền vững trong \texttt{IterationRecord}.
 
 \paragraph{Thực thi trong Sandbox Runner}
@@ -376,8 +376,8 @@ chương trình mới bị lỗi. Từ tệp này, các giá trị số trong đ
 \texttt{metrics} được giữ trong \texttt{ExperimentResult.metrics}; các trường
 cấu hình, thời gian và giá trị kiểu logic không đưa vào từ điển đó. Ba trường
 mục tiêu nằm ngoài đối tượng \texttt{metrics} được giữ riêng:
-\texttt{primary\_metric}, \texttt{primary\_goal} (\texttt{minimize} hoặc
-\texttt{maximize}) và \texttt{primary\_value}. Nếu \texttt{primary\_value}
+\texttt{primary\_metric}, \texttt{primary\_goal} với giá trị \texttt{minimize} hoặc
+\texttt{maximize}, và \texttt{primary\_value}. Nếu \texttt{primary\_value}
 thiếu, giá trị được lấy từ số đo có tên \texttt{primary\_metric}. Tiến trình
 con nhận \texttt{FMNIST\_DATA\_DIR} trỏ tới \texttt{benchmarks/f\_mnist/data}
 khi biến này chưa được đặt, để bản sao của Fashion-MNIST dùng chung một cache.
@@ -413,11 +413,11 @@ Không có giá trị số nào & \texttt{metrics.json contained no numeric metr
 
 Bảng~\ref{tab:experiment-result} mô tả các trường của \texttt{ExperimentResult}
 mà hai thành phần điền vào. Đây chính là $E_t$ trong công thức cập nhật ý
-tưởng và là đầu vào của Review Agent.
+tưởng và là đầu vào của ReviewAgent.
 
 \begin{table}[htbp]
 \centering
-\caption{Các trường của \texttt{ExperimentResult} do Experiment Agent và Sandbox
+\caption{Các trường của \texttt{ExperimentResult} do ExperimentAgent và Sandbox
 Runner tạo ra.}
 \label{tab:experiment-result}
 \small
@@ -448,9 +448,9 @@ Sandbox Runner dùng tiến trình riêng và giới hạn thời gian, nhưng c
 một môi trường cách ly hoàn chỉnh. Chương trình do LLM sinh ra vẫn dùng chung
 trình thông dịch Python, thư viện và quyền truy cập tệp, mạng của máy chạy.
 Với phạm vi đồ án chuyên ngành, nhóm chấp nhận rủi ro này vì mã chỉ chạy trên
-máy cá nhân. Cả ba cổng kiểm soát Co-pilot (Gate~1--3) đều khả dụng khi bật cờ
+máy cá nhân. Ba cổng kiểm soát gồm Gate 1, Gate 2 và Gate 3 của chế độ Co-pilot đều khả dụng khi bật cờ
 \texttt{--interactive}, như đã kiểm chứng ở Mục~\ref{sec:e2e-results}. Việc chuyển sang container
-(chẳng hạn Docker) có giới hạn tài nguyên và tắt mạng được để lại cho giai đoạn
+như Docker, có giới hạn tài nguyên và tắt mạng, được để lại cho giai đoạn
 sau. Ngoài ra, giới hạn sửa lỗi hiện đếm theo số lần chạy chứ chưa theo số
 token, nên chưa phản ánh trực tiếp chi phí gọi LLM.
 
@@ -523,13 +523,13 @@ hoàn thiện trong giai đoạn ĐATN.
 
 Bài toán chuẩn (benchmark) là bài toán được chốt sẵn về dữ liệu, cách đo và
 hướng tốt của số đo. Mọi ý tưởng trong vòng lặp đều chạy trên cùng bài toán và
-được so với cùng một mốc gốc, nên kết quả giữa các vòng có thể so sánh được.
+được so với cùng một mốc tham chiếu gốc, nên kết quả giữa các vòng có thể so sánh được.
 Nhóm chọn hai bài toán theo năm yêu cầu:
 \begin{enumerate}[label=(\roman*)]
   \item chạy trên CPU trong một đến hai phút, thấp hơn giới hạn 120 giây của
     Sandbox Runner;
-  \item có một số đo chính rõ ràng cùng hướng tốt (tăng hay giảm);
-  \item còn dư địa để các ý tưởng cải thiện, tức mốc gốc không quá cao;
+  \item có một số đo chính rõ ràng cùng hướng tốt, tức tăng hoặc giảm;
+  \item còn dư địa để các ý tưởng cải thiện, tức mốc tham chiếu gốc không quá cao;
   \item tái lập được bằng cách cố định hạt giống ngẫu nhiên;
   \item tự ghi kết quả theo một định dạng chung.
 \end{enumerate}
@@ -537,7 +537,7 @@ Nhóm chọn hai bài toán theo năm yêu cầu:
 Bài thứ nhất là \emph{Toy Diffusion 2D}, mô hình khuếch tán trên dữ liệu hai
 chiều, cùng loại với một trong các mẫu mã của The AI Scientist. Bài thứ hai là
 \emph{Fashion-MNIST thu gọn}, bài toán phân loại ảnh quen thuộc. Hai bài đại
-diện cho hai dạng bài toán khác nhau (sinh dữ liệu và phân loại) và hai hướng
+diện cho hai dạng bài toán khác nhau, là sinh dữ liệu và phân loại, và hai hướng
 số đo ngược nhau, giúp kiểm tra vòng lặp không bị gắn chặt với một loại bài.
 Cả hai được hiện thực bằng PyTorch \citep{paszke2019pytorch}.
 
@@ -564,7 +564,7 @@ cấu hình.
 \textbf{Trường} & \textbf{Ý nghĩa} \\
 \midrule
 \texttt{benchmark} & Tên bài toán: \texttt{toy\_diffusion} hoặc \texttt{f\_mnist} \\
-\texttt{baseline\_name} & Tên cấu hình mốc gốc \\
+\texttt{baseline\_name} & Tên cấu hình của mốc tham chiếu gốc \\
 \texttt{seed} & Hạt giống ngẫu nhiên \\
 \texttt{success} & Chương trình chạy xong \\
 \texttt{primary\_metric} & Tên số đo chính \\
@@ -681,14 +681,14 @@ càng tốt. Chương trình còn ghi mất mát entropy chéo trung bình trên
 luyện và tập kiểm tra, cùng hai hình: đường cong mất mát theo từng lô và tám dự
 đoán mẫu trên tập kiểm tra.
 
-Cấu hình mốc gốc được đặt nhỏ một cách có chủ đích: một lượt huấn luyện trên
+Cấu hình mốc tham chiếu gốc được đặt nhỏ một cách có chủ đích: một lượt huấn luyện trên
 2\,000 ảnh chưa đủ để mạng hội tụ, nên các ý tưởng như tăng số lượt, thay đổi
 kiến trúc hay chuẩn hóa đều có dư địa để tạo khác biệt đo được.
 Bảng~\ref{tab:benchmark-config} tóm tắt cấu hình của hai bài toán.
 
 \begin{table}[htbp]
 \centering
-\caption{Cấu hình mốc gốc của hai bài toán chuẩn.}
+\caption{Cấu hình mốc tham chiếu gốc của hai bài toán chuẩn.}
 \label{tab:benchmark-config}
 \small
 \setstretch{1.1}

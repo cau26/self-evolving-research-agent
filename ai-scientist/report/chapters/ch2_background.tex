@@ -52,7 +52,7 @@ lớp Pydantic, để mô hình trả về đối tượng hợp lệ thay vì v
 cho tác tử khác mà không cần phân tích chuỗi thủ công.
 
 Trong đồ án, LangChain được bọc trong lớp \texttt{LLMClient}, cho phép đổi mô
-hình nền (Gemini, DeepSeek hoặc các API tương thích OpenAI) bằng tệp cấu
+hình nền như Gemini, DeepSeek hoặc các API tương thích OpenAI bằng tệp cấu
 hình mà không phải sửa mã của từng tác tử. Chi tiết được trình bày ở
 Chương~\ref{sec:impl}.
 
@@ -106,7 +106,7 @@ phải kết quả do nhóm thực hiện lại.
 \subsubsection{The AI Scientist}
 \label{sec:survey-v1}
 
-\citet{lu2024aiscientist} giới thiệu The AI Scientist, khung làm việc đầu
+Lu et al.~\cite{lu2024aiscientist} giới thiệu The AI Scientist, khung làm việc đầu
 tiên tự động hóa toàn bộ chu trình nghiên cứu học máy: sinh ý tưởng, viết mã,
 chạy thí nghiệm, trực quan hóa kết quả, viết bài báo hoàn chỉnh và tự phản
 biện. Hệ thống được thử nghiệm trên ba lĩnh vực con là mô hình khuếch tán, mô
@@ -139,7 +139,7 @@ do hệ thống tạo ra vượt ngưỡng chấp nhận của một hội ngh�
 con người viết; hệ thống không thể đi ra ngoài cấu trúc mã đã cho. Thứ hai,
 thí nghiệm diễn ra theo một đường thẳng nên một hướng đi sai ở đầu khó được
 thay thế bằng hướng khác. Thứ ba, chất lượng bài báo chủ yếu được khẳng định
-bằng chính tác tử phản biện LLM, vốn có nguy cơ đánh giá lạc quan. Cuối cùng,
+bằng chính tác tử phản biện LLM, vốn có nguy cơ đánh giá sai lệch. Cuối cùng,
 bài báo nêu rằng quy trình \emph{về nguyên tắc} có thể lặp lại để phát triển ý
 tưởng dần dần, nhưng vòng lặp đó chưa được hiện thực như một cơ chế cập nhật ý
 tưởng từ bằng chứng thí nghiệm.
@@ -147,7 +147,7 @@ tưởng từ bằng chứng thí nghiệm.
 \subsubsection{Agent Laboratory}
 \label{sec:survey-agentlab}
 
-\citet{schmidgall2025agentlab} tiếp cận theo hướng ngược lại: thay vì thay
+Schmidgall et al.~\cite{schmidgall2025agentlab} tiếp cận theo hướng ngược lại: thay vì thay
 thế nhà nghiên cứu, Agent Laboratory đóng vai trò \emph{trợ lý nghiên cứu}.
 Con người cung cấp ý tưởng nghiên cứu ban đầu, còn hệ thống đảm nhận phần
 việc tốn công như khảo cứu tài liệu, viết mã và soạn báo cáo.
@@ -167,7 +167,7 @@ gồm ba giai đoạn.
     \LaTeX{} theo cấu trúc chuẩn, sau đó ba tác tử phản biện chấm bài và tác
     tử PhD quyết định có cần chỉnh sửa tiếp hay không.
 \end{enumerate}
-Ở chế độ đồng hành (co-pilot), hệ thống dừng sau mỗi bước để con người duyệt
+Ở chế độ Co-pilot, hệ thống dừng sau mỗi bước để con người duyệt
 hoặc yêu cầu làm lại kèm chỉ dẫn.
 
 \paragraph{Kết quả được công bố.} Theo tóm tắt của bài báo, mô hình nền
@@ -175,8 +175,8 @@ o1-preview cho kết quả nghiên cứu tốt nhất, sự tham gia của con n
 giai đoạn cải thiện rõ chất lượng tổng thể, và chi phí nghiên cứu giảm 84\%
 so với các phương pháp tự động trước đó. Chi phí trung bình với GPT-4o là
 khoảng 2.33~USD cho một bài báo. Trong phần đánh giá, điểm tổng thể do tác tử
-phản biện tự động chấm (6.10/10) cao hơn đáng kể so với điểm do người đánh giá
-chấm trên cùng các bài (3.80/10). Ở chế độ đồng hành, điểm đánh giá bên ngoài
+phản biện tự động chấm là 6.10/10, cao hơn đáng kể so với điểm do người đánh giá
+chấm trên cùng các bài, là 3.80/10. Ở chế độ Co-pilot, điểm đánh giá bên ngoài
 tăng từ 3.80 lên 4.38, chủ yếu nhờ cải thiện chất lượng kỹ thuật và độ chặt chẽ
 của lập luận. Khi được thử riêng trên một tập con gồm 10 bài toán của
 MLE-bench \citep{chan2025mlebench}, \texttt{mle-solver} đạt bốn huy chương.
@@ -186,13 +186,13 @@ không tự hình thành hay thay đổi giả thuyết. Thứ hai, độ lệch
 tự động và đánh giá của con người cho thấy không thể dùng điểm của tác tử phản
 biện làm thước đo chất lượng duy nhất. Thứ ba, bước tổng quan tài liệu có thể
 lặp lại thao tác truy vấn đến khi hết giới hạn bước. Cuối cùng, việc điều
-hướng tác tử bằng các chỉ dẫn ngắn ở chế độ đồng hành không phải lúc nào cũng
+hướng tác tử bằng các chỉ dẫn ngắn ở chế độ Co-pilot không phải lúc nào cũng
 hiệu quả.
 
 \subsubsection{The AI Scientist-v2}
 \label{sec:survey-v2}
 
-\citet{yamada2025aiscientistv2} là phiên bản kế tiếp của The AI Scientist
+Yamada et al.~\cite{yamada2025aiscientistv2} là phiên bản kế tiếp của The AI Scientist
 do cùng nhóm tác giả phát triển. Hệ thống nhắm tới ba hạn chế của phiên bản
 đầu: phụ thuộc vào mẫu mã, thí nghiệm tuyến tính và phản biện không xem được
 hình vẽ.
@@ -252,7 +252,7 @@ Kiểm tra tính mới & Semantic Scholar & Không có bước riêng; có tổn
 Chiến lược thí nghiệm & Tuyến tính, một nhánh & Giữ tập chương trình tốt
   nhất, sửa lỗi có giới hạn & Tìm kiếm cây theo bốn giai đoạn \\
 Phản biện & LLM theo hướng dẫn NeurIPS & Ba tác tử phản biện LLM; con người ở
-  chế độ đồng hành & LLM, có VLM nhận xét hình vẽ \\
+  chế độ Co-pilot & LLM, có VLM nhận xét hình vẽ \\
 Con người trong vòng lặp & Không & Có, sau mỗi bước & Không \\
 Ý tưởng được cập nhật từ bằng chứng & Chỉ nêu như khả năng & Chỉ qua con
   người & Không; giả thuyết cố định \\
@@ -271,7 +271,7 @@ The AI Scientist, vòng lặp này mới được nêu như một khả năng; �
 Laboratory, ý tưởng do con người quyết định; ở The AI Scientist-v2, giả thuyết
 được cố định trước khi cây tìm kiếm bắt đầu.
 
-\paragraph{Phản biện bằng LLM có xu hướng lạc quan.} Độ lệch 6.10 so với 3.80
+\paragraph{Phản biện bằng LLM có xu hướng đánh giá sai lệch.} Độ lệch 6.10 so với 3.80
 giữa tác tử phản biện và con người trong Agent Laboratory cho thấy điểm do LLM
 chấm không thể thay cho số đo thực nghiệm. Hệ thống của nhóm vì vậy tách hai
 nguồn: số đo thật được đọc từ tệp kết quả do chương trình ghi ra, còn LLM chỉ
