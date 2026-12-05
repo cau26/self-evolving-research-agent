@@ -19,11 +19,11 @@ Bảng~\ref{tab:task-assignment} tổng hợp trách nhiệm chính về mã ngu
 \textbf{Thành viên (MSSV)} & \textbf{Nhiệm vụ chính (Mã nguồn \& Báo cáo)} \\
 \midrule
 Nguyễn Hữu Cầu (2352129) \emph{(Nhóm trưởng)} &
-  Thiết kế lược đồ dữ liệu (\texttt{schema.py}), lớp \texttt{LLMClient} đa nhà cung cấp, bộ điều phối lõi (\texttt{budget.py}, \texttt{store.py}, \texttt{selection\_strategy.py}, \texttt{iteration\_manager.py}, \texttt{src/main.py}) và ba cổng Co-pilot. Viết Chương~1, Chương~3, Mục~4.1--4.2, 4.5.3, Chương~6, Abstract và Phụ lục~A--B. \\
+  Thiết kế lược đồ dữ liệu (\texttt{schema.py}), lớp \texttt{LLMClient}, bộ điều phối trung tâm (\texttt{budget.py}, \texttt{store.py}, \texttt{selection\_strategy.py}, \texttt{iteration\_manager.py}, \texttt{src/main.py}) và ba cổng Co-pilot. Hoàn thiện Report Chương~1, Chương~3, Mục~4.1--4.2, 4.5.3, Chương~6, Abstract và Phụ lục~A--B. \\
 Nguyễn Chí Nhân (2312430) &
-  Khảo sát ba hệ thống nghiên cứu tự động; xây dựng hai bài toán chuẩn (\texttt{f\_mnist}, \texttt{toy\_diffusion}, \texttt{output\_contract.py}), \texttt{SandboxRunner} và \texttt{ExperimentAgent}. Viết Chương~2, Mục~3.1.5, Mục~4.3.2, 4.4, 4.5.2 và Mục~5.2--5.4. \\
+  Khảo sát các bài báo; xây dựng bài toán chuẩn (\texttt{f\_mnist}, \texttt{toy\_diffusion}, \texttt{output\_contract.py}), \texttt{SandboxRunner} và \texttt{ExperimentAgent}. Hoàn thiện Report Chương~2, Mục~3.1.5, Mục~4.3.2, 4.4, 4.5.2 và Mục~5.2--5.4. \\
 Phan Trần Quốc Tuấn (2353273) &
-  Hiện thực các tác tử suy luận và đánh giá gồm \texttt{Planner}, \texttt{IdeaGenerator}, \texttt{NoveltyChecker}, \texttt{ArxivSearch} và \texttt{ReviewAgent}. Viết Mục~4.3.1, 4.3.3, 4.5.1 và Mục~5.1. \\
+  Hiện thực các tác tử suy luận và đánh giá gồm \texttt{Planner}, \texttt{IdeaGenerator}, \texttt{NoveltyChecker}, \texttt{ArxivSearch} và \texttt{ReviewAgent}. Hoàn thiện Report Mục~4.3.1, 4.3.3, 4.5.1 và Mục~5.1. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -44,18 +44,18 @@ Bảng~\ref{tab:project-timeline} ghi nhận các mốc tiến độ chính từ
 \textbf{Tuần} & \textbf{Thời gian} & \textbf{Nội dung thực hiện và kết quả chính} \\
 \midrule
 Tuần 1  & 07/09 -- 13/09 & Lập nhóm, gặp giảng viên hướng dẫn và bắt đầu tìm hiểu đề tài. \\
-Tuần 2  & 14/09 -- 20/09 & Xây dựng kế hoạch, lịch trình (timeline), khởi tạo kho lưu trữ GitHub và tiếp tục tìm hiểu tổng quan đề tài. \\
+Tuần 2  & 14/09 -- 20/09 & Xây dựng kế hoạch, lịch trình (timeline), tạo kho lưu trữ GitHub và tiếp tục tìm hiểu tổng quan đề tài. \\
 Tuần 3  & 21/09 -- 27/09 & Phân công nhiệm vụ các thành viên; đọc và khảo sát các bài báo nền tảng (\textit{The AI Scientist}, \textit{Agent Laboratory}, \textit{The AI Scientist-v2}). \\
-Tuần 4  & 28/09 -- 04/10 & Hoàn thiện khảo sát, tổng hợp bảng so sánh ba hệ thống, rút ra bốn khoảng trống nghiên cứu và xác lập ba mục tiêu của đồ án. \\
-Tuần 5  & 05/10 -- 11/10 & Soạn thảo báo cáo giữa kỳ và chuẩn bị slide thuyết trình giữa kỳ. \\
+Tuần 4  & 28/09 -- 04/10 & Hoàn thiện khảo sát, tổng hợp và so sánh các hệ thống, rút ra khoảng trống nghiên cứu và xác lập mục tiêu của đồ án. \\
+Tuần 5  & 05/10 -- 11/10 & Soạn báo cáo và chuẩn bị slide thuyết trình giữa kỳ. \\
 Tuần 6  & 12/10 -- 18/10 & \textbf{Báo cáo giữa kỳ.} \\
-Tuần 7  & 19/10 -- 25/10 & Ghi nhận góp ý từ giảng viên hướng dẫn; hình thức hóa bài toán 4 vs. 8+ tham số và thiết kế kiến trúc hệ thống năm thành phần. \\
-Tuần 8  & 26/10 -- 01/11 & Thiết kế 12 lược đồ Pydantic~v2 (\texttt{schema.py}), cấu hình YAML và hợp đồng đầu ra (\texttt{output\_contract.py}); song song viết Chương~1 và Chương~2. \\
-Tuần 9  & 02/11 -- 08/11 & Hiện thực \texttt{LLMClient} đa nhà cung cấp và hai bài toán chuẩn mốc gốc (\texttt{Fashion-MNIST}, \texttt{Toy Diffusion 2D}); song song viết Chương~3. \\
-Tuần 10 & 09/11 -- 15/11 & Hiện thực nhóm tác tử suy luận (\texttt{Planner}, \texttt{IdeaGenerator}, \texttt{NoveltyChecker}, \texttt{ArxivSearch}); song song viết Mục~4.1--4.3. \\
-Tuần 11 & 16/11 -- 22/11 & Hiện thực \texttt{SandboxRunner}, \texttt{ExperimentAgent}, \texttt{ReviewAgent} và bộ điều phối lõi (\texttt{Budget}, \texttt{Store}, \texttt{SelectionStrategy}, \texttt{IterationManager}); song song viết Mục~4.3--4.5. \\
+Tuần 7  & 19/10 -- 25/10 & Ghi nhận góp ý từ giảng viên hướng dẫn; hình thức hóa bài toán 4 vs. 8+ tham số và thiết kế kiến trúc hệ thống. \\
+Tuần 8  & 26/10 -- 01/11 & Thiết kế lược đồ Pydantic~v2 (\texttt{schema.py}), cấu hình YAML và chuẩn đầu ra (\texttt{output\_contract.py}); viết report Chương~1 và Chương~2. \\
+Tuần 9  & 02/11 -- 08/11 & Hiện thực \texttt{LLMClient} và bài toán chuẩn (\texttt{Fashion-MNIST}, \texttt{Toy Diffusion 2D}); viết report Chương~3. \\
+Tuần 10 & 09/11 -- 15/11 & Hiện thực nhóm tác tử suy luận (\texttt{Planner}, \texttt{IdeaGenerator}, \texttt{NoveltyChecker}, \texttt{ArxivSearch}); viết report Mục~4.1--4.3. \\
+Tuần 11 & 16/11 -- 22/11 & Hiện thực \texttt{SandboxRunner}, \texttt{ExperimentAgent}, \texttt{ReviewAgent} và bộ điều phối trung tâm (\texttt{Budget}, \texttt{Store}, \texttt{SelectionStrategy}, \texttt{IterationManager}); viết report Mục~4.3--4.5. \\
 Tuần 12 & 23/11 -- 29/11 & Ghép luồng End-to-End, chạy thử nghiệm ban đầu trên hai bài toán chuẩn và hoàn thiện bản thảo Chương~5--6. \\
-Tuần 13 & 30/11 -- 06/12 & Kiểm tra, rà soát chéo toàn bộ mã nguồn và báo cáo; chạy đối chứng 1-1 \texttt{baseline} 4p thuần vs. \texttt{proposed} 6p, chốt báo cáo cuối cùng và nộp Hội đồng ĐACN (06/12). \\
+Tuần 13 & 30/11 -- 06/12 & Kiểm tra, rà soát chéo toàn bộ mã nguồn và báo cáo; chạy đối chứng và so sánh vòng lặp cơ sở 4 tham số (\texttt{baseline}) với vòng lặp đề xuất 6 tham số (\texttt{proposed}), hoàn thiện báo cáo cuối cùng. \\
 \bottomrule
 \end{tabularx}
 \end{table}
