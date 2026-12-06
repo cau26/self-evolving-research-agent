@@ -177,7 +177,7 @@ python -m src.main --config configs/default.yaml --interactive
 
 - **Final Report — English (PDF):** [`ai-scientist/report/DACN_FinalReport_EN.pdf`](ai-scientist/report/DACN_FinalReport_EN.pdf)
 - **Final Report — Vietnamese (PDF):** [`ai-scientist/report/DACN_FinalReport_VI.pdf`](ai-scientist/report/DACN_FinalReport_VI.pdf)
-- **Raw 16-Run Evidence Archive (`runs/`):** [Google Drive Public Folder](https://drive.google.com/drive/folders/1CZP9Lqwec4lqMlNkTfEYH3Z877aY7HXE?usp=sharing)
+- **Raw 16-Run Evidence Archive (`runs/`):** [Google Drive](https://drive.google.com/drive/folders/1CZP9Lqwec4lqMlNkTfEYH3Z877aY7HXE?usp=sharing)
 - **Developer Guide & Config Reference:** [`ai-scientist/README.md`](ai-scientist/README.md)
 
 ---

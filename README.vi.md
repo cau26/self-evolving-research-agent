@@ -177,7 +177,7 @@ python -m src.main --config configs/default.yaml --interactive
 
 - **Báo cáo cuối kỳ — Tiếng Việt (PDF):** [`ai-scientist/report/DACN_FinalReport_VI.pdf`](ai-scientist/report/DACN_FinalReport_VI.pdf)
 - **Báo cáo cuối kỳ — Tiếng Anh (PDF):** [`ai-scientist/report/DACN_FinalReport_EN.pdf`](ai-scientist/report/DACN_FinalReport_EN.pdf)
-- **Kho bằng chứng gốc 16 đợt chạy (`runs/`):** [Thư mục Google Drive công khai](https://drive.google.com/drive/folders/1CZP9Lqwec4lqMlNkTfEYH3Z877aY7HXE?usp=sharing)
+- **Kho bằng chứng gốc 16 đợt chạy (`runs/`):** [Google Drive](https://drive.google.com/drive/folders/1CZP9Lqwec4lqMlNkTfEYH3Z877aY7HXE?usp=sharing)
 - **Hướng dẫn phát triển & cấu hình:** [`ai-scientist/README.md`](ai-scientist/README.md)
 
 ---
