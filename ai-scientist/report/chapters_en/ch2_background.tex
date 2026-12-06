@@ -1,0 +1,141 @@
+% Owner: Nhân
+\section{Background and Related Work}
+\label{sec:background}
+
+\textit{This chapter presents the technical background of automated scientific research and synthesizes the survey of three representative systems. Section~\ref{sec:preliminaries} introduces agents based on large language models, the LangChain library, and tree search. Section~\ref{sec:survey} summarizes The AI Scientist, Agent Laboratory, and The AI Scientist-v2. Section~\ref{sec:gap} compares the three systems and identifies four gaps that the project addresses.}
+
+% ===========================================================================
+\subsection{\textbf{Preliminaries}}
+\label{sec:preliminaries}
+
+\subsubsection{LLM-Based Agents}
+\label{sec:llm-agents}
+
+A large language model (LLM) receives a text sequence and continues it with the text that has the highest probability in that context. When it is placed in a loop that can observe an environment and take actions, the LLM becomes an \emph{agent}. At each step, the agent reads the current state, reasons, selects an action such as calling a tool, running code, or retrieving a document, and then receives a new observation as the input to the next step.
+
+ReAct \citep{yao2023react} is one of the first patterns that interleaves a linguistic reasoning step with an action on the environment. This arrangement allows the agent to revise its plan from actual feedback rather than from the knowledge stored in the model parameters alone. Reflexion \citep{shinn2023reflexion} extends that idea with \emph{self-reflection}: after a failure, the agent writes a natural-language comment on the cause and stores it in memory for the next attempt. Both mechanisms appear in the automated research systems surveyed in Section~\ref{sec:survey}, particularly in the repair of source code.
+
+When a problem consists of several steps of different kinds, a single agent must retain too much context in one prompt. Recent systems therefore divide the work among several specialized agents, each with its own prompt, tools, and output format. The system in this project follows that approach, with the five agents described in Chapter~\ref{sec:method}.
+
+\subsubsection{LangChain and Structured Output}
+\label{sec:langchain}
+
+LangChain \citep{chase2022langchain} is an open-source library that provides a unified interface for calling LLMs from different providers, together with ready-made components such as prompt templates, retrieval tools, and processing chains. For a multi-agent system, the most important feature is \emph{structured output}: a chat-model class can be bound to a data schema, for example a Pydantic class, so that the model returns a valid object rather than free text. The output of one agent can then be type-checked and passed directly as the input of another agent, without manual parsing of a string.
+
+In this project, LangChain is wrapped in the \texttt{LLMClient} class. The underlying model, such as Gemini, DeepSeek, or an OpenAI-compatible API, can be changed through a configuration file without modifying the code of each agent. The details are given in Chapter~\ref{sec:impl}.
+
+\subsubsection{Tree Search over Solution Space}
+\label{sec:tree-search}
+
+Instead of generating a single solution and then repairing it along one line, tree search organizes trial and error as a tree. Each \emph{node} is a state of the solution, for example a version of the source code together with its execution result. A tree-search method has four components:
+\begin{enumerate}[label=(\roman*)]
+  \item the \emph{state space}: the set of possible solutions;
+  \item the \emph{expansion operators}: the means of generating a child from a node, for example drafting a new version, repairing an error, or improving the solution;
+  \item the \emph{node-selection policy}: the rule that decides which node is expanded next;
+  \item the \emph{value function}: an assignment of a value to each node, which may be based on an experimental metric or on a comment from an LLM.
+\end{enumerate}
+
+The simplest policy is \emph{best-first search}: always expand the node that currently has the highest value. This policy converges quickly but is easily trapped in one branch. Monte Carlo tree search (MCTS) balances exploitation of a promising branch and exploration of a rarely visited branch through the UCT formula \citep{kocsis2006uct}:
+\begin{equation}
+  \mathrm{UCT}(n) = \bar{v}_n + c\sqrt{\frac{\ln N_{p(n)}}{N_n}},
+  \label{eq:uct}
+\end{equation}
+where $\bar{v}_n$ is the mean value of node $n$, $N_n$ is the number of times node $n$ has been visited, $N_{p(n)}$ is the number of times its parent has been visited, and $c$ is a constant that controls the degree of exploration.
+
+Tree of Thoughts \citep{yao2023tot} applies this idea to LLM reasoning, with each node representing an intermediate thought. LATS \citep{zhou2024lats} combines MCTS with self-reflection in order to control an agent that interacts with an environment. AIDE \citep{jiang2025aide} brings tree search into machine-learning engineering: each node is a complete training program, expanded by three operators for drafting, debugging, and improving, and scored by a metric on the validation set. The organization used by AIDE is the direct basis of The AI Scientist-v2 in Section~\ref{sec:survey-v2}.
+
+% ===========================================================================
+\subsection{\textbf{Survey of Automated Research Systems}}
+\label{sec:survey}
+
+The three systems below are presented in order of publication. Each system is described in the same frame: objective, architecture, results reported in the paper, and limitations. The figures are those reported by the authors of each paper; they are not results that we reproduced.
+
+\subsubsection{The AI Scientist}
+\label{sec:survey-v1}
+
+Lu et al.~\cite{lu2024aiscientist} introduce The AI Scientist, the first framework to automate the full machine-learning research cycle: generating ideas, writing code, running experiments, visualizing results, writing a complete paper, and producing its own critique. The system was tested in three subfields: diffusion models, Transformer-based language models, and the dynamics of learning.
+
+\paragraph{Architecture.} The procedure consists of four successive stages.
+\begin{enumerate}
+  \item \emph{Idea generation.} A human provides a \emph{code template} that contains runnable training code, data, and the plotting procedure. The LLM proposes research directions on that template, scores their interest, novelty, and feasibility, and queries Semantic Scholar in order to discard ideas that already exist.
+  \item \emph{Experimentation.} The coding assistant Aider edits the code according to the idea, runs the experiment, repairs the program when it fails, and records the result. Experiments are run sequentially on a single branch and are limited to a small number of attempts.
+  \item \emph{Paper writing.} The system fills each section of a paper in the \LaTeX{} format and retrieves citations through Semantic Scholar.
+  \item \emph{Automated review.} A review agent based on GPT-4o scores the paper according to the NeurIPS review guidelines, combining several review rounds with self-reflection.
+\end{enumerate}
+
+\paragraph{Reported results.} Each generated paper costs less than 15~USD. The review agent was evaluated on the ICLR 2022 submissions from OpenReview and attained a balanced accuracy of 0.65, close to the level of a human reviewer. According to the evaluation of this same review agent, some papers produced by the system exceed the acceptance threshold of a top machine-learning conference.
+
+\paragraph{Limitations.} First, the research scope is limited by the code template written by a human. The system cannot leave the given code structure. Second, experiments proceed along a single line, so an early wrong direction is difficult to replace with another. Third, the quality of the papers is established mainly by the LLM review agent itself, which carries a risk of biased evaluation. Finally, the paper states that the procedure can \emph{in principle} be repeated in order to develop an idea gradually, but that loop has not been implemented as a mechanism that updates the idea from experimental evidence.
+
+\subsubsection{Agent Laboratory}
+\label{sec:survey-agentlab}
+
+Schmidgall et al.~\cite{schmidgall2025agentlab} take the opposite approach: rather than replacing the researcher, Agent Laboratory acts as a \emph{research assistant}. A human provides the initial research idea, and the system undertakes the labor-intensive work of literature review, code writing, and report drafting.
+
+\paragraph{Architecture.} The system simulates a research group with specialized agent roles: a PhD student, a postdoctoral researcher, a professor, a machine-learning engineer, and a software engineer. The procedure has three stages.
+\begin{enumerate}
+  \item \emph{Literature review.} The PhD agent queries arXiv, reads abstracts or full texts, and selects the relevant papers.
+  \item \emph{Experimentation.} The PhD and Postdoc agents agree on a plan. The \texttt{mle-solver} module then generates code, runs it, and repairs errors within a limited number of attempts. An LLM scores each program against the plan, and the set of highest-scoring programs is retained so that performance does not degrade across successive edits.
+  \item \emph{Report writing.} The \texttt{paper-solver} module builds a \LaTeX{} paper in a standard structure. Three review agents then score the paper, and the PhD agent decides whether further revision is required.
+\end{enumerate}
+In Co-pilot mode, the system stops after each step so that a human can approve the step or request that it be redone, together with instructions.
+
+\paragraph{Reported results.} According to the abstract of the paper, the underlying model o1-preview produced the best research results, human participation at each stage clearly improved the overall quality, and the research cost was reduced by 84\% relative to previous automated methods. The average cost with GPT-4o is about 2.33~USD per paper. In the evaluation section, the overall score assigned by the automated review agent is 6.10/10, substantially higher than the score assigned by human evaluators on the same papers, which is 3.80/10. In Co-pilot mode, the external evaluation score rises from 3.80 to 4.38, mainly because of improvements in technical quality and in the tightness of the argument. When tested separately on a subset of 10 tasks from MLE-bench \citep{chan2025mlebench}, \texttt{mle-solver} obtained four medals.
+
+\paragraph{Limitations.} First, the idea is decided by a human, so the system does not form or change the hypothesis by itself. Second, the discrepancy between the automated critique and the human evaluation shows that the score of a review agent cannot be the sole measure of quality. Third, the literature-review step may repeat queries until the step limit is exhausted. Finally, steering an agent with short instructions in Co-pilot mode is not always effective.
+
+\subsubsection{The AI Scientist-v2}
+\label{sec:survey-v2}
+
+Yamada et al.~\cite{yamada2025aiscientistv2} is the successor to The AI Scientist, developed by the same group of authors. The system targets three limitations of the first version: dependence on a code template, linear experimentation, and a critique that cannot inspect figures.
+
+\paragraph{Architecture.} First, the system discards the human-written code template. The only input is a general research topic. Second, the experimental stage is replaced by \emph{agentic tree search} in the manner of AIDE. Each node is a version of the code together with its execution result. A failing node is sent to a debugging branch, a successful node is improved further, and several nodes may be expanded in parallel. An experiment-manager agent divides the process into four stages: preliminary investigation, hyperparameter tuning, execution of the main research agenda, and ablation. The best node of one stage is the starting point of the next. Third, a vision-language model (VLM) is used to comment on the content and the presentation of the plots during experimentation and during writing.
+
+\paragraph{Reported results.} The authors submitted three manuscripts generated entirely by the system to a peer-reviewed workshop of ICLR. One of the three manuscripts scored above the average human acceptance threshold of that workshop. The authors regard this as the first case in which a paper generated entirely by AI passed a peer-review process.
+
+\paragraph{Limitations.} The search tree operates at the level of the experiment: once an idea has been selected, the hypothesis is held fixed, and the tree only searches for ways to implement, tune, and analyze it. Experimental results therefore do not return to revise the hypothesis itself. In addition, the result was obtained at workshop level rather than at the main conference, and the number of manuscripts that were reviewed is very small.
+
+% ===========================================================================
+\subsection{\textbf{Comparative Analysis and Research Gap}}
+\label{sec:gap}
+
+Table~\ref{tab:survey-compare} places the three systems side by side according to the stages of the research cycle.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparison of the three surveyed automated research systems.}
+\label{tab:survey-compare}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{
+  >{\raggedright\arraybackslash}p{2.9cm}
+  >{\raggedright\arraybackslash}X
+  >{\raggedright\arraybackslash}X
+  >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Aspect} & \textbf{The AI Scientist} & \textbf{Agent Laboratory}
+  & \textbf{The AI Scientist-v2} \\
+\midrule
+Human input & Research direction and a code template & Research idea
+  & General topic \\
+Source of ideas & LLM, limited to the code template & Human & LLM with retrieval tools \\
+Novelty check & Semantic Scholar & No separate step; an arXiv literature review is included & Semantic Scholar during idea generation \\
+Experimental strategy & Linear, one branch & Retain the best program set, with bounded debugging & Four-stage tree search \\
+Critique & LLM following the NeurIPS guidelines & Three LLM review agents; a human in Co-pilot mode & LLM, with a VLM commenting on figures \\
+Human in the loop & No & Yes, after each step & No \\
+Idea updated from evidence & Stated only as a possibility & Only through a human & No; the hypothesis is fixed \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+From the comparison, we identify four gaps that the project addresses.
+
+\paragraph{The idea does not evolve from evidence.} All three systems have a loop, but that loop lies at the level of source code: repairing errors, improving a program, or revising a manuscript. None of them fully implements the use of experimental results and the critique to generate a new hypothesis, that is, the update $I_{t+1} = f(I_t, L_t, E_t, R_t)$ formalized in Chapter~\ref{sec:method}. In The AI Scientist, this loop is stated only as a possibility. In Agent Laboratory, the idea is decided by a human. In The AI Scientist-v2, the hypothesis is fixed before tree search begins.
+
+\paragraph{An LLM critique tends toward biased evaluation.} The discrepancy between 6.10 and 3.80, between the review agent and the human evaluators in Agent Laboratory, shows that a score assigned by an LLM cannot replace an experimental metric. Our system therefore separates the two sources: the true metric is read from the result file written by the program, and the LLM only provides a comment and a suggestion.
+
+\paragraph{The cause of failure is not distinguished.} The surveyed systems handle a crashing program well by repairing the code. When the program runs but the result is poor, however, they have no explicit diagnostic step that distinguishes an implementation error, an unsuitable hyperparameter, and a hypothesis that is itself wrong. That confusion can cause the system to keep refining an incorrect hypothesis, or to discard a correct hypothesis only because of a code error.
+
+\paragraph{There is no structured memory of directions that have failed.} Across many iterations, the system needs to record which direction has been tried, why it failed, and which finding has been verified, so that it does not repeat the mistake. The surveyed systems do not organize this information as a structured memory that persists across iterations.
+
+Overall, no system fully addresses all three objectives established in Chapter~\ref{sec:intro}. From the four gaps above, Chapter~\ref{sec:method} formalizes the proposed loop, designs the system architecture, and states the scope of implementation in the Specialized Project together with the extension reserved for the Graduation Thesis.
