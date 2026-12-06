@@ -1,0 +1,61 @@
+\section{Task Assignment and Project Timeline}
+\label{sec:appendix-b}
+% Owner: Cầu
+
+This appendix summarizes the division of work among the three members and the schedule followed by the group during semester HK261.
+
+\subsection{\textbf{Team Task Assignment}}
+Table~\ref{tab:task-assignment} summarizes each member's principal responsibility for source code, testing, and the report.
+
+\begin{table}[htbp]
+\centering
+\caption{Task assignment of the group members.}
+\label{tab:task-assignment}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.0cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Member (student ID)} & \textbf{Principal tasks} \\
+\midrule
+Nguyễn Hữu Cầu (2352129) \emph{(group leader)} &
+  Design of the data schemas (\texttt{schema.py}), the \texttt{LLMClient} class, the central orchestrator (\texttt{budget.py}, \texttt{store.py}, \texttt{selection\_strategy.py}, \texttt{iteration\_manager.py}, \texttt{src/main.py}), and the three Co-pilot gates. Report Chapters~1 and~3, Sections~4.1--4.2 and~4.5.3, Chapter~6, the Abstract, and Appendices~A--B. \\
+Nguyễn Chí Nhân (2312430) &
+  Survey of the papers; construction of the benchmarks (\texttt{f\_mnist}, \texttt{toy\_diffusion}, \texttt{output\_contract.py}), \texttt{SandboxRunner}, and \texttt{ExperimentAgent}. Report Chapter~2, Section~3.1.5, Sections~4.3.2, 4.4, and~4.5.2, and Sections~5.2--5.4. \\
+Phan Trần Quốc Tuấn (2353273) &
+  Implementation of the reasoning and evaluation agents, comprising \texttt{Planner}, \texttt{IdeaGenerator}, \texttt{NoveltyChecker}, \texttt{ArxivSearch}, and \texttt{ReviewAgent}. Report Sections~4.3.1, 4.3.3, and~4.5.1, and Section~5.1. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{\textbf{Project Timeline}}
+Table~\ref{tab:project-timeline} records the principal milestones from the start of the topic to the completion of the final report.
+
+\begin{table}[htbp]
+\centering
+\caption{Weekly schedule of the Specialized Project (HK261, 07/09 -- 06/12/2026).}
+\label{tab:project-timeline}
+\footnotesize
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.6cm}
+                             >{\raggedright\arraybackslash}p{2.3cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Week} & \textbf{Dates} & \textbf{Work carried out and principal results} \\
+\midrule
+Week 1  & 07/09 -- 13/09 & Form the group, meet the advisors, and begin studying the topic. \\
+Week 2  & 14/09 -- 20/09 & Prepare the plan and the timeline, create the GitHub repository, and continue the overview of the topic. \\
+Week 3  & 21/09 -- 27/09 & Assign tasks; read and survey the foundational papers (\textit{The AI Scientist}, \textit{Agent Laboratory}, \textit{The AI Scientist-v2}). \\
+Week 4  & 28/09 -- 04/10 & Complete the survey, synthesize and compare the systems, identify the research gap, and set the project objectives. \\
+Week 5  & 05/10 -- 11/10 & Draft the report and prepare the midterm presentation. \\
+Week 6  & 12/10 -- 18/10 & \textbf{Midterm report.} \\
+Week 7  & 19/10 -- 25/10 & Record the advisors' comments; formalize the 4-parameter versus 8+-parameter problem and design the system architecture. \\
+Week 8  & 26/10 -- 01/11 & Design the Pydantic~v2 schemas (\texttt{schema.py}), the YAML configuration, and the output contract (\texttt{output\_contract.py}); write Chapters~1 and~2 of the report. \\
+Week 9  & 02/11 -- 08/11 & Implement \texttt{LLMClient} and the benchmarks (\texttt{Fashion-MNIST}, \texttt{Toy Diffusion 2D}); write Chapter~3 of the report. \\
+Week 10 & 09/11 -- 15/11 & Implement the reasoning agents (\texttt{Planner}, \texttt{IdeaGenerator}, \texttt{NoveltyChecker}, \texttt{ArxivSearch}); write Sections~4.1--4.3 of the report. \\
+Week 11 & 16/11 -- 22/11 & Implement \texttt{SandboxRunner}, \texttt{ExperimentAgent}, \texttt{ReviewAgent}, and the central orchestrator (\texttt{Budget}, \texttt{Store}, \texttt{SelectionStrategy}, \texttt{IterationManager}); write Sections~4.3--4.5 of the report. \\
+Week 12 & 23/11 -- 29/11 & Integrate the end-to-end flow, run the initial experiments on both benchmarks, and complete the drafts of Chapters~5 and~6. \\
+Week 13 & 30/11 -- 06/12 & Cross-check the source code and the report; run the paired comparison of the 4-parameter baseline loop (\texttt{baseline}) and the 6-parameter proposed loop (\texttt{proposed}); complete the final report. \\
+\bottomrule
+\end{tabularx}
+\end{table}

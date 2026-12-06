@@ -1,0 +1,14 @@
+\section{Source Code and Repository Links}
+\label{sec:appendix-a}
+% Owner: Cầu
+
+The source code, the experimental configuration, the automated test suite, and the installation instructions of the project are stored publicly in the group's GitHub repository:
+
+\begin{itemize}[itemsep=3pt,topsep=4pt]
+    \item \textbf{Project title:} Self-Evolving AI Research Agent via Hypothesis--Experiment--Critique Loop
+    \item \textbf{GitHub repository:} \\
+    {\small\url{https://github.com/cau26/self-evolving-research-agent}}
+    \item \textbf{Data for the 16 paired runs and the reproducibility check (\texttt{runs/}):} \\
+    {\small\url{https://drive.google.com/drive/folders/1CZP9Lqwec4lqMlNkTfEYH3Z877aY7HXE?usp=sharing}}
+    \item \textbf{Summary:} A multi-agent system that automates the machine-learning research cycle, comprising planning, hypothesis generation, novelty checking through arXiv/OpenAlex, code modification, and experimental execution in a separate time-limited child process (file and network isolation is not yet provided), together with a structured critique. The source code is organized in the \texttt{ai-scientist/} directory, with two benchmarks, \texttt{Fashion-MNIST} and \texttt{Toy Diffusion 2D}, and a suite of 73 automated tests, as detailed in the directory layout of Table~\ref{tab:repo-structure}. All 16 \texttt{eval\_*} directories (including the JSON records, \texttt{metrics.json}, and \texttt{diff\_patch}) and \texttt{repro\_check/} are stored publicly at the Google Drive link above so that the results can be inspected.
+\end{itemize}

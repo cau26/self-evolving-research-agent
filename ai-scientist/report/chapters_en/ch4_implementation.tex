@@ -1,0 +1,599 @@
+\section{Implementation and Testing}
+\label{sec:impl}
+% Owners: Cầu (4.1, 4.2, 4.5.3), Tuấn (4.3.1, 4.3.3, 4.5.1), Nhân (4.3.2, 4.4, 4.5.2)
+
+\textit{This chapter presents the implementation of the system from the design in Chapter~\ref{sec:method}, together with the tests that verify each module. Section~4.1 introduces the technology stack, the layout of the source tree, and configuration management. Section~4.2 describes the core infrastructure, comprising the Pydantic~v2 data contracts, the shared LLM interface, and the loop orchestrator. Sections~4.3 and~4.4 present the five specialized agents, the sandbox execution environment, and the two benchmarks. Finally, Section~4.5 summarizes the strategy and the results of the automated tests for the whole system.}
+
+\subsection{\textbf{Tech Stack and Repository Structure}}
+\label{sec:impl-stack}
+
+\subsubsection{Technology Stack}
+The system is developed in Python~3.10+ with the principal libraries managed in \texttt{requirements.txt}:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{LLM orchestration and structured output:} \texttt{langchain}~0.3+, \\
+    \texttt{langchain-google-genai}~2.0+, \texttt{langchain-openai}~0.2+, \\
+    \texttt{langchain-community}, and \texttt{pydantic}~2.0+, used to enforce the type of the JSON output automatically.
+    \item \textbf{Literature retrieval and machine-learning experiments:} \texttt{arxiv}~2.1+, used to retrieve abstracts of scientific papers. \texttt{PyTorch} is used to implement and train the two benchmarks on CPU.
+    \item \textbf{Configuration management:} \texttt{PyYAML}~6.0+ and \texttt{python-dotenv}, which separate the experimental parameters, the model configuration, and the API keys from the source code.
+\end{itemize}
+
+\subsubsection{Repository Structure and Configuration Management}
+The source tree inside \texttt{ai-scientist/} is organized by functional layer, as in Table~\ref{tab:repo-structure}.
+
+\begin{table}[htbp]
+\centering
+\caption{Source-tree layout of the system inside \texttt{ai-scientist/}.}
+\label{tab:repo-structure}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.8cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Path} & \textbf{Principal role} \\
+\midrule
+\texttt{configs/*.yaml} & Loop configuration (\texttt{default.yaml}, \texttt{e2e\_fmnist\_baseline.yaml}, \texttt{e2e\_toy\_diffusion\_baseline.yaml}, \texttt{e2e\_fmnist\_multi.yaml}, \texttt{e2e\_toy\_diffusion\_multi.yaml}) and model configuration (\texttt{models.yaml}). \\
+\texttt{src/core/} & Core infrastructure: \texttt{schema.py}, \texttt{budget.py}, \texttt{store.py}, \texttt{selection\_strategy.py}, \texttt{iteration\_manager.py}. \\
+\texttt{src/llm/client.py} & The multi-provider \texttt{LLMClient} wrapper and the API-call counter. \\
+\texttt{src/agents/} & Five agents: \texttt{planner.py}, \texttt{idea\_generator.py}, \texttt{novelty\_checker.py}, \texttt{experiment\_agent.py}, \texttt{review\_agent.py}. \\
+\texttt{src/execution/} & External interaction: \texttt{arxiv\_search.py} and \texttt{sandbox\_runner.py}. \\
+\texttt{src/main.py} & Command-line entry point (CLI) that connects the full end-to-end procedure. \\
+\texttt{benchmarks/} & The shared output contract (\texttt{output\_contract.py}) and the two benchmarks \texttt{f\_mnist/} and \texttt{toy\_diffusion/}. \\
+\texttt{tests/} & The suite of 73 offline unit and integration tests, with simulated data. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two YAML files allow the loop mode (\texttt{loop\_mode: baseline} or \texttt{proposed}), the benchmark (\texttt{template\_dir}), the sandbox time limit of 120~seconds, the maximum budget, and the LLM of each agent to be changed without editing the Python source.
+
+\subsection{\textbf{Core Infrastructure and Shared LLM Client}}
+\label{sec:impl-core}
+
+\subsubsection{Unified Pydantic v2 Data Contracts}
+The file \texttt{src/core/schema.py} defines 12~Pydantic~v2 schemas shared by the whole system. They are directly compatible with the \texttt{with\_structured\_output} mechanism of LangChain and can be serialized to JSON:
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+    \item \textbf{Schemas of the baseline loop:} \texttt{ResearchPlan} (the shared plan), \texttt{ResearchIdea}~($I$), \\
+    \texttt{NoveltyAssessment}~($L$), \texttt{ExperimentResult}~($E$), and \texttt{Review}~($R$).
+    \item \textbf{Schemas of the improved loop and of tree management:} the original reference anchor ($G$) inside \texttt{ResearchPlan}, together with \texttt{CumulativeMemory} ($M$), \texttt{CausalDiagnosis} ($D$), \texttt{EvolutionOperator} ($\mathcal{O}$), \texttt{BudgetState} ($B$), \texttt{HumanFeedback} (Gate~1, Gate~2, and Gate~3), \texttt{TreeNode}, and \texttt{IterationRecord}.
+\end{itemize}
+
+\subsubsection{Shared Multi-Provider LLM Client}
+The \texttt{LLMClient} class in \texttt{src/llm/client.py} provides two unified methods. The method \texttt{complete()} returns plain text for source-code generation, and the method \texttt{structured()} returns a validated Pydantic object, falling back automatically to \texttt{json\_mode} when the result is \texttt{None} or a \texttt{ValidationError} occurs.
+
+The model name is resolved in decreasing order of priority: the argument passed at the call, the agent-specific configuration in \texttt{models.yaml}, the default configuration, the environment variable \texttt{LLM\_MODEL}, and finally the fallback value \texttt{gemini-flash-lite-latest}. The provider is inferred from the \texttt{provider} field in the YAML file or from the prefix of the model name. The class supports \texttt{ChatGoogleGenerativeAI} over the REST protocol with a timeout of 300~seconds and with automatic waiting on the rate-limit error HTTP~429 (\texttt{TooManyRequests}) or the overload error HTTP~503, and it supports \texttt{ChatOpenAI} for OpenAI-compatible endpoints, DeepSeek, and a local Ollama server. Every successful call increments the counter \texttt{call\_count} automatically.
+
+\subsubsection{Core Orchestrator and CLI}
+The loop orchestrator is implemented by four components in \texttt{src/core/} and by the entry point \texttt{src/main.py}:
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+    \item \textbf{\texttt{Budget} (\texttt{budget.py}):} Tracks the LLM-call threshold (\texttt{llm\_calls\_used}) and the number of experiments (\texttt{experiments\_used}), synchronizes directly with \texttt{LLMClient.call\_count} through \texttt{sync\_llm\_calls()}, and writes the counters into \texttt{BudgetState}. The number of arXiv queries is read from \texttt{novelty\_assessments[].queries\_used}.
+    \item \textbf{\texttt{Store} (\texttt{store.py}):} Persists each iteration as an \texttt{iteration\_XXX.json} file in the \texttt{runs/} directory, reads the iteration records back in index order, and provides \texttt{save\_tree\_node()}, which has been verified by a unit test.
+    \item \textbf{\texttt{SelectionStrategy} (\texttt{selection\_strategy.py}):} Reads the selection mode (\texttt{novelty\_first} or \texttt{highest\_score}) from the YAML configuration. The filter discards ideas that already appear in earlier critiques, prefers the group assessed as novel (\texttt{is\_novel = true}), and uses a fallback that restores every candidate not yet run if none is assessed as novel. In \texttt{highest\_score} mode, the list is sorted so that candidates which contain both \texttt{observable\_prediction} and \texttt{code\_changes\_plan} come first. When every candidate from \texttt{IdeaGenerator} contains both fields, the selection is equivalent to \texttt{novelty\_first}.
+    \item \textbf{\texttt{IterationManager} (\texttt{iteration\_manager.py}):} Orchestrates the full closed cycle as in Algorithm~\ref{alg:orchestrator}, assigns \texttt{iteration} and \texttt{parent\_idea\_id} for later iterations, separates the execution directory of each idea (\texttt{iter\_XXX\_idea\_id}), and supports the three control gates of Co-pilot mode when \texttt{-{}-interactive} is enabled, with validation of the input \texttt{[y/N]}. Gate~1 displays the identifier, the title, the \texttt{is\_novel} state, the hypothesis, and the quantitative prediction for the user to approve. Gate~2 stops immediately after Sandbox Runner finishes, in order to display the metrics and the code patch. Gate~3 displays the critique and records the steering notes (\texttt{steering\_notes}) before the next iteration. The system separates the two modes strictly:
+    \begin{itemize}[itemsep=1pt,topsep=1pt]
+        \item \texttt{baseline} (the 4-parameter baseline loop): it does not load the original reference anchor $B_0$ or the source-code summary ($G$), it does not use cumulative memory ($M$), it attaches only the first-order Markov feedback of the immediately preceding iteration, together with the latest Co-pilot note if the run is interactive, and it passes \texttt{enforce\_delta\_guard = false} to \texttt{ReviewAgent}.
+        \item \texttt{proposed} (the 6-parameter proposed loop): it loads $B_0$ and the original configuration ($G$) by itself, updates \texttt{CumulativeMemory} ($M$) so that \texttt{verified\_insights} is written only when $\Delta > 0$, writes every case of \texttt{success = false} or $\Delta \le 0$ into \texttt{failed\_hypotheses}/\texttt{dead\_ends}, and passes \texttt{enforce\_delta\_guard = true}.
+    \end{itemize}
+\end{itemize}
+
+\begin{algorithm}[htbp]
+\caption{Research-orchestration loop of \texttt{IterationManager} (the 4-parameter baseline loop and the 6-parameter proposed loop).}
+\label{alg:orchestrator}
+\footnotesize
+\begin{algorithmic}[1]
+\Require Request $q$, budget $B$, maximum number of iterations $T_{\max}$, mode \texttt{loop\_mode}
+\Ensure List of stored \texttt{IterationRecord} objects
+\State $P \gets \textsc{Planner.Run}(q)$; $B.\textsc{SyncLLMCalls}()$
+\If{$\texttt{loop\_mode} = \texttt{proposed}$}
+  \State $P \gets \textsc{EnrichWithBaseline}(P)$ \Comment{Load $B_0$, the metric direction, and the original configuration ($G$)}
+\EndIf
+\State $M \gets \textsc{CumulativeMemory}()$; $\text{notes} \gets []$
+\For{$t \gets 1$ \textbf{to} $T_{\max}$}
+  \If{\textbf{not} $B.\textsc{CanContinue}()$} \textbf{break} \EndIf
+  \If{$\texttt{loop\_mode} = \texttt{proposed}$}
+    \State $P_t \gets \textsc{AttachMemory}(P, M, \text{notes})$
+  \Else
+    \State $P_t \gets \textsc{AttachLastIteration}(P, I_{t-1}^*, E_{t-1}, R_{t-1}, \text{notes}[-1])$ \Comment{Pass only the preceding iteration (Markov property)}
+  \EndIf
+  \State $\mathcal{I}_t \gets \textsc{AssignLineage}(\textsc{IdeaGenerator.Run}(P_t, N), t, I_{t-1}^*)$; $B.\textsc{SyncLLMCalls}()$
+  \State $\mathcal{L}_t \gets [\textsc{NoveltyChecker.Run}(i, \text{history}) \;\textbf{for}\; i \in \mathcal{I}_t]$; $B.\textsc{SyncLLMCalls}()$
+  \If{\textbf{not} \texttt{auto\_approve} \textbf{and not} \textsc{Gate1Approve}($\mathcal{I}_t, \mathcal{L}_t$)}
+    \State \textsc{Store.Save}(\texttt{IterationRecord} stopped at Gate~1); \textbf{continue}
+  \EndIf
+  \State $I_t^* \gets \textsc{SelectionStrategy.Select}(\mathcal{I}_t, \mathcal{L}_t, \text{reviews})$ \Comment{Algorithm~\ref{alg:selection}}
+  \If{$I_t^* = \texttt{null}$ \textbf{or not} $B.\textsc{CanContinue}()$} \textbf{break} \EndIf
+  \State $E_t \gets \textsc{ExperimentAgent.Run}(I_t^*, \text{source\_path}, \text{work\_dir})$; $B.\textsc{RecordExp}()$; $B.\textsc{SyncLLMCalls}()$
+  \State $\Delta_t \gets \textsc{ComputeDelta}(E_t, P)$ \Comment{\texttt{null} in the baseline loop}
+  \If{\textbf{not} \texttt{auto\_approve} \textbf{and not} \textsc{Gate2Approve}($E_t, \Delta_t$)}
+    \State \textsc{Store.Save}(\texttt{IterationRecord} stopped at Gate~2); \textbf{continue}
+  \EndIf
+  \If{\textbf{not} $B.\textsc{CanContinue}()$}
+    \State \textsc{Store.Save}(\texttt{IterationRecord} before the critique); \textbf{break}
+  \EndIf
+  \State $R_t \gets \textsc{ReviewAgent.Run}(E_t, I_t^*, P, \texttt{enforce\_delta\_guard} = (\texttt{loop\_mode} = \texttt{proposed}))$
+  \State $B.\textsc{SyncLLMCalls}()$
+  \If{\textbf{not} \texttt{auto\_approve}} \textsc{Gate3Approve}($R_t, \Delta_t$) \EndIf
+  \If{$\texttt{loop\_mode} = \texttt{proposed}$} \textsc{UpdateMemory}($M, I_t^*, E_t, R_t, \Delta_t$) \EndIf
+  \State \textsc{Store.Save}(\texttt{IterationRecord} of iteration $t$)
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+In order to show the human interaction that covers both the single-idea mode and the multi-idea mode, Figure~\ref{fig:copilot-3gates} illustrates the flow through the three control gates Gate~1, Gate~2, and Gate~3, together with the two deliberate stop branches that correspond to Algorithm~\ref{alg:orchestrator}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{copilot_3gates_flow.png}
+\caption{Operation of Co-pilot mode with the three control gates Gate~1, Gate~2, and Gate~3, applied to both the single-idea mode and the multi-idea mode.}
+\label{fig:copilot-3gates}
+\end{figure}
+
+In order to clarify the data flow when several candidates are generated in each iteration ($N = \texttt{ideas\_per\_iteration} > 1$), Figure~\ref{fig:multi-idea-flow} illustrates the branching novelty check through arXiv/OpenAlex and the filtering of candidates, and Algorithm~\ref{alg:selection} states the exact logic by which \texttt{SelectionStrategy} selects $I_t^*$.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=7mm and 9mm,
+  box/.style={rectangle, draw=black!75, rounded corners=2pt, fill=blue!5, align=center, font=\footnotesize, minimum height=9mm, inner sep=4pt},
+  gate/.style={rectangle, draw=orange!80!black, rounded corners=2pt, fill=orange!10, align=center, font=\footnotesize, minimum height=9mm, inner sep=4pt},
+  dec/.style={diamond, draw=black!75, fill=green!8, aspect=2.2, align=center, font=\scriptsize, inner sep=2pt},
+  arr/.style={-{Latex[length=2.2mm]}, thick}
+]
+  \node[box] (ig) {\textbf{IdeaGenerator}\\Generate $N$ ideas\\$\mathcal{I}_t = \{i_1, \dots, i_N\}$};
+  \node[box, right=of ig] (nc) {\textbf{NoveltyChecker ($\times N$)}\\Query arXiv ($\le 3$ abstracts)\\$\mathcal{L}_t = \{\ell_1, \dots, \ell_N\}$};
+  \node[gate, right=of nc] (g1) {\textbf{Co-pilot Gate 1}\\(if \texttt{-{}-interactive})\\Approve / reject + \texttt{notes}};
+  \node[dec, below=9mm of g1] (chk) {Any candidate\\ \texttt{is\_novel=true}?};
+  \node[box, left=14mm of chk, fill=green!8] (nov) {\textbf{Priority pool}\\$\mathcal{P} \gets \text{novel\_candidates}$\\(drop \texttt{is\_novel=false})};
+  \node[box, right=12mm of chk, fill=yellow!15] (fb) {\textbf{Fallback branch}\\$\mathcal{P} \gets \text{candidates}$\\(avoid a stall at $N=1$)};
+  \node[box, below=9mm of chk, fill=blue!10] (sel) {\textbf{Select $I_t^* = \mathcal{P}[0]$}\\(sort by \texttt{mode})\\$\rightarrow$ \textbf{ExperimentAgent}};
+
+  \draw[arr] (ig) -- (nc);
+  \draw[arr] (nc) -- (g1);
+  \draw[arr] (g1) -- node[right, font=\scriptsize] {Approved} (chk);
+  \draw[arr] (chk) -- node[above, font=\scriptsize] {Yes} (nov);
+  \draw[arr] (chk) -- node[above, font=\scriptsize] {No} (fb);
+  \draw[arr] (nov) |- (sel);
+  \draw[arr] (fb) |- (sel);
+\end{tikzpicture}%
+}
+\caption{Data flow of the multi-idea mode and the filter of \texttt{SelectionStrategy}.}
+\label{fig:multi-idea-flow}
+\end{figure}
+
+\begin{algorithm}[htbp]
+\caption{Filtering and selection algorithm of \texttt{SelectionStrategy.Select}.}
+\label{alg:selection}
+\begin{algorithmic}[1]
+\Require List $\mathcal{I}_t$, novelty assessments $\mathcal{L}_t$, earlier critiques $\mathcal{R}$, mode \texttt{mode}
+\Ensure Selected idea $I_t^*$, or \texttt{null}
+\State $\text{reviewed\_ids} \gets \{r.\texttt{idea\_id} \mid r \in \mathcal{R}\}$
+\State $\mathcal{C} \gets [i \in \mathcal{I}_t \mid i.\texttt{id} \notin \text{reviewed\_ids}]$
+\If{$\mathcal{C} = \emptyset$} \Return \texttt{null} \EndIf
+\State $\mathcal{C}_{\text{novel}} \gets [i \in \mathcal{C} \mid \mathcal{L}_t[i.\texttt{id}].\texttt{is\_novel} = \texttt{true}]$
+\State $\mathcal{P} \gets \mathcal{C}_{\text{novel}}$ \textbf{if} $\mathcal{C}_{\text{novel}} \neq \emptyset$ \textbf{else} $\mathcal{C}$ \Comment{Fallback when every flag is \texttt{false}}
+\If{$\texttt{mode} = \texttt{highest\_score}$}
+  \State $\mathcal{P} \gets \textsc{StableSortDesc}(\mathcal{P}, \text{key} = (\text{has\_pred}, \text{has\_code\_plan}))$ \Comment{Prefer a complete prediction and code plan}
+\EndIf
+\State \Return $\mathcal{P}[0]$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{\textbf{Reasoning and Execution Agents}}
+\subsubsection{Planner, IdeaGenerator, and NoveltyChecker}
+\label{sec:impl-reasoning}
+% Owner: Tuấn
+
+The three input agents turn a research request into a plan, generate a testable hypothesis, and compare the hypothesis with ideas that have already been tried and with the relevant literature. The data pass in order through the schemas \texttt{ResearchPlan}, \texttt{ResearchIdea}, and \texttt{NoveltyAssessment}. The agents call the shared \texttt{LLMClient}, but a substitute object may be passed at construction so that the tests do not need access to an external service.
+
+\paragraph{Planner: from a request to a plan}
+
+The Planner in \texttt{src/agents/planner.py} receives the research request from the user and produces a \texttt{ResearchPlan} object comprising the objective, the benchmark name, the original reference anchor, the steps to be carried out, the constraints, and the maximum number of iterations. The two optional fields \texttt{primary\_metric} and \texttt{primary\_goal} are left empty by the Planner; \texttt{IterationManager} then fills them automatically in the proposed loop (\texttt{proposed}). Before the LLM is called, the program checks the input and rejects an empty input or an input of the wrong type immediately. After the structured result is received, the program validates it further so that the objective and the steps are non-empty, the number of iterations is positive, and the benchmark name is one of the two supported benchmarks, \texttt{fashion\_mnist} or \texttt{toy\_diffusion}.
+
+In order that every idea in later iterations is evaluated on the same basis, the prompt requires the Planner to preserve the original objective, to fix the random seed when the original reference anchor is reproduced, and to keep the comparison protocol consistent. If the user has not specified the resource conditions, the Planner sets by default a plan that runs on CPU, with a limit of 120 seconds for each experiment, at most three papers for each novelty check, and three iterations. The Planner only records these constraints in the plan. Enforcement at execution time is the responsibility of the orchestrator and of Sandbox Runner.
+
+In addition, in order to prevent the model from fabricating the initial figures, the Planner distinguishes an actual metric from an expected target. Concretely, if the user has not supplied an experimental metric, the field \texttt{baseline\_metrics} must be left empty rather than filled with an expected number. The Planner also does not read the file of the original reference anchor and does not run an experiment. When an error is returned by the API provider, or when data validation fails, the agent returns the error directly to the caller and does not generate a substitute plan.
+
+\paragraph{IdeaGenerator: generation of a testable hypothesis}
+
+IdeaGenerator in \path{src/agents/idea_generator.py} receives the research plan together with the context of the original reference anchor (\texttt{baseline\_context}) and returns a list of $N$ ideas (by default $N = 3$). Before the LLM is called, the agent assembles \texttt{baseline\_metrics} ($B_0$, \texttt{train\_loss}, \texttt{test\_loss}/\texttt{val\_loss}, and the primary metric), the optimization direction (\texttt{primary\_metric}, \texttt{primary\_goal}), the original configuration read from \texttt{baseline\_out/metrics.json} (\texttt{epochs}, \texttt{lr}, \texttt{batch\_size}), and a summary of the architecture and of the hyperparameters extracted automatically from the original \texttt{train.py} by \texttt{summarize\_train\_script()}, which analyzes the AST in order to obtain the \texttt{nn.Module}, the optimizer, and the principal training variables. Because both $B_0$ and the original training configuration are available, the prompt asks the LLM to diagnose the current state of the anchor model, for example \emph{underfitting} when it has been trained for only 1 epoch and \texttt{train\_loss} is higher than \texttt{test\_loss}, or \emph{overfitting}, before proposing an intervention.
+
+Each idea produced by the agent has five principal fields: title, hypothesis, rationale, observable prediction, and code-edit plan. In order that the idea be quantitatively testable rather than a general statement, the prompt requires the LLM to state the concrete intervention, the expected mechanism, and the direction in which the metric should change relative to the original reference anchor. Every improvement stated at this step is treated only as a prediction that must be tested, not yet as experimental evidence. At the same time, in order to make the cause easier to identify when the result rises or falls, the prompt instructs the model to keep the benchmark, the evaluation set, and the resource limits unchanged, and to prefer changing only one factor in each idea. At this step, IdeaGenerator stops at the plan for editing the code. Writing the code and running the experiment are handed to ExperimentAgent in Section~\ref{sec:impl-experiment}.
+
+The program validates the plan again, together with the optional context parameters of the original reference anchor (\texttt{baseline\_metrics}, \texttt{baseline\_config}, \texttt{baseline\_summary}, and \texttt{source\_path}), without modifying the original plan object. It checks that the number of ideas is exactly the number requested, and it rejects an output with the wrong count or with an empty content field. Hypotheses are normalized in case and whitespace so that duplicates within one generation can be removed. The identifier is assigned by the program with a version-4 UUID (\texttt{uuid4}), rather than using an identifier proposed by the LLM. The default values \texttt{iteration = 1} and \texttt{parent\_idea\_id = null}, which IdeaGenerator initializes, are updated by \texttt{IterationManager} according to the actual iteration index and the parent idea in later iterations.
+
+\paragraph{NoveltyChecker: comparison with ideas already tried and with the literature}
+
+NoveltyChecker in \path{src/agents/novelty_checker.py} receives one idea and the list of ideas already tried. The program first compares the hypothesis with the ideas already tried, after normalizing case and whitespace. If they match, the agent returns a non-novel result without calling the LLM or arXiv, which avoids the cost of a direction that has already been considered.
+
+If there is no match, the LLM generates an English query of at most 300 characters, concentrated on the method, the problem, and the mechanism in the hypothesis. The user may supply the query in order to skip this LLM call. Documents are retrieved by \texttt{ArxivSearch} in \texttt{src/execution/arxiv\_search.py}, which takes at most three abstracts, each of at most 2\,000 characters, and does not download the PDF. When the server \texttt{export.arxiv.org} returns a service error (HTTP~403 or HTTP~503), the task falls back automatically to the official OpenAlex API, filtered to the arXiv source (\texttt{locations.source.id:S4306400194}), so that a real title, abstract, and \texttt{arxiv.org/abs/...} link are still obtained. The task runs in a separate process with a default timeout of 30 seconds, which includes the retry time of the library. This timeout does not include the time of the LLM call.
+
+The program checks the title, the content, and the arXiv URL, removes duplicate URLs, and then passes the idea, the list of ideas already tried, and the evidence to the LLM for assessment. The prompt asks for a comparison of the mechanism, the intervention, and the prediction, rather than treating every paper on the same topic as the same idea. Hypotheses tried earlier that are semantically equivalent are also included in this assessment, but the conclusion depends on the model and on the evidence that was supplied.
+
+The \texttt{NoveltyAssessment} result comprises the idea identifier, the conclusion \texttt{is\_novel}, the rationale, the document URLs, and the query that was used. The identifier, the URLs, and the query are attached by the program from the actual data; the LLM returns only the decision and the rationale. The field \texttt{matched\_papers} stores the documents that were supplied to the assessment. It does not mean that every document coincides with the idea.
+
+\paragraph{Error handling and limits}
+
+If no document is returned, the agent sets \texttt{is\_novel = false} together with a rationale that the evidence is insufficient. This state means that novelty has not been confirmed; it does not assert that the idea already exists. A retrieval error, a timeout, an invalid document, or an LLM output that violates the schema causes the assessment step to report an error, and no substitute conclusion is created.
+
+Duplicate detection by string normalization does not discover every equivalent phrasing. In addition, a novelty conclusion is only relative, within the ideas already tried and at most three retrieved abstracts, and it does not establish novelty over the whole scientific literature. Passing an assessed idea to ExperimentAgent is performed automatically through \texttt{SelectionStrategy} and \texttt{IterationManager}.
+
+% ---------------------------------------------------------------------------
+% Owner: Nhân
+\subsubsection{ExperimentAgent and Sandbox Runner}
+\label{sec:impl-experiment}
+
+ExperimentAgent is responsible for turning an idea ($I$) into experimental evidence ($E$). The agent receives the idea as a \texttt{ResearchIdea} object and the path to the benchmark source code, asks the LLM to rewrite the code according to the idea, and then hands the code to Sandbox Runner for execution. The returned result is an \texttt{ExperimentResult} object. The two components are separated: ExperimentAgent only generates and repairs code, and Sandbox Runner only runs the program and collects the metrics. This separation allows Sandbox Runner to be tested without calling an LLM.
+
+\paragraph{Code generation and repair}
+
+Algorithm~\ref{alg:experiment} describes the procedure of ExperimentAgent. On the first attempt, the LLM receives the hypothesis, the observable prediction, the code-edit plan, and the full original code, and it returns a complete new file. If the program fails, the error log is returned to the LLM for repair. The maximum number of repairs is $K = 3$, that is, at most four runs in total. This limit is similar to the way Agent Laboratory limits the number of repairs in \texttt{mle-solver} (Section~\ref{sec:survey-agentlab}), and it bounds the cost when the LLM cannot repair the error.
+
+\begin{algorithm}[htbp]
+\caption{Code-generation and repair loop of ExperimentAgent.}
+\label{alg:experiment}
+\begin{algorithmic}[1]
+\Require Idea $I_t$, original code $c_0$, run directory $w$, maximum number of repairs
+  $K = 3$, maximum runtime $\tau = 120$ seconds
+\Ensure Experimental result $E_t$
+\State $c \gets \textsc{Generate}(I_t, c_0)$
+\For{$k \gets 1$ \textbf{to} $K + 1$}
+  \State write $c$ into directory $w$
+  \State $E \gets \textsc{RunSandbox}(c, w, \tau)$
+  \State $E.\mathit{diff} \gets \textsc{Diff}(c_0, c)$
+  \State append to $E.\mathit{logs}$ a summary of the previous failures
+  \If{$E.\mathit{success}$ \textbf{or} $k = K + 1$}
+    \State \Return $E$
+  \EndIf
+  \State store the error summary of attempt $k$, truncated to 2\,000 characters
+  \State $c \gets \textsc{Repair}(I_t, c, E.\mathit{error})$
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+The system prompt requires the LLM to return only one Python code block containing the entire file; to keep the program runnable on CPU within 120 seconds; not to fabricate metrics; to write \texttt{metrics.json} with a numeric \texttt{metrics} object and a \texttt{success} field; to preserve \texttt{primary\_metric}, \texttt{primary\_goal}, and \texttt{primary\_value} if the original file already contains them; to preserve the choice of the data directory through \texttt{FMNIST\_DATA\_DIR} or \texttt{resolve\_data\_dir}, and not to point \texttt{DATA\_DIR} at the directory of the file being run; and not to delete the result-writing and plotting steps of the original code. The sampling temperature is set to 0.2 in order to reduce randomness when the code is repaired. The agent takes the last Python code block in the reply, in case the LLM has written an earlier example.
+
+If a run fails and repairs remain, the agent stores an error summary, truncated to at most 2\,000 characters, marked with \texttt{--- attempt k/4 failed ---}. This summary is appended to the \texttt{logs} of later attempts, so the error of the first attempt is not overwritten by a later successful attempt. The \texttt{error\_traceback} of the final result remains the error of the attempt just executed, so that the repair prompt sees only the current error.
+
+The repair prompt states explicitly that the \emph{hypothesis must not be changed}. Thus every change during the repair loop is intended only to make the program run, whereas changing the hypothesis belongs to IdeaGenerator in a later iteration. This boundary helps to separate a failure caused by a code error from a failure caused by the hypothesis, which is one of the gaps stated in Section~\ref{sec:gap}.
+
+The original benchmark code is never overwritten. Each idea has its own run directory, by default \texttt{runs/experiments/<idea\_id>/}. After each run, the agent computes the difference (unified diff) between the original code and the edited code and stores it in \texttt{diff\_patch} of \texttt{ExperimentResult}. This difference is displayed directly to the reviewer at the second control gate \texttt{gate\_2\_experiment} when Co-pilot mode is enabled, is passed to ReviewAgent so that the validity of the intervention can be checked, and is stored persistently in \texttt{IterationRecord}.
+
+\paragraph{Execution in Sandbox Runner}
+
+Sandbox Runner runs the code file in a separate Python process through the \texttt{subprocess} module, with the working directory set to the run directory of the idea. The process is stopped if it exceeds the maximum time, 120 seconds by default. Standard output and standard error are recorded and truncated to at most 8\,000 characters for the log and 4\,000 characters for the error information, so that the context does not overflow when the text is returned to the LLM.
+
+The most important principle is that \emph{a metric comes only from the program}. Sandbox Runner reads only the \texttt{metrics.json} file written \emph{during the current run}, identified by a modification time no earlier than the start of the run. An old result file left in the directory is not counted, even when the new program fails. From this file, the numeric values inside the \texttt{metrics} object are kept in \texttt{ExperimentResult.metrics}; configuration fields, timing fields, and Boolean values are not placed in that dictionary. Three objective fields that lie outside the \texttt{metrics} object are kept separately: \texttt{primary\_metric}, \texttt{primary\_goal}, whose value is \texttt{minimize} or \texttt{maximize}, and \texttt{primary\_value}. If \texttt{primary\_value} is missing, the value is taken from the metric whose name is \texttt{primary\_metric}. The child process receives \texttt{FMNIST\_DATA\_DIR} pointing to \texttt{benchmarks/f\_mnist/data} when that variable has not been set, so that copies of Fashion-MNIST share one cache. Image files in the same directory are added to the artifact list.
+
+Every failure is returned as a result with \texttt{success = false}, rather than being raised as an exception, so that the main loop is not stopped. Table~\ref{tab:sandbox-failures} lists these situations.
+
+\begin{table}[htbp]
+\centering
+\caption{Failure situations recognized by Sandbox Runner.}
+\label{tab:sandbox-failures}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Situation} & \textbf{Error information returned} \\
+\midrule
+Code file not found & \texttt{Script not found} \\
+Runtime exceeds the maximum & \texttt{TimeoutExpired after ...s}, together with the log already captured \\
+Process exits with a non-zero code & Standard error, usually a traceback \\
+The run finishes but no new \texttt{metrics.json} is written & \texttt{did not write a new metrics.json} \\
+\texttt{metrics.json} is not valid JSON & \texttt{metrics.json is not valid JSON} \\
+The result file itself reports \texttt{success = false} & \texttt{metrics.json reported success=false} \\
+No numeric value is present & \texttt{metrics.json contained no numeric metrics} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Output data}
+
+Table~\ref{tab:experiment-result} describes the fields of \texttt{ExperimentResult} that the two components fill. This object is $E_t$ in the idea-update formula, and it is the input of ReviewAgent.
+
+\begin{table}[htbp]
+\centering
+\caption{Fields of \texttt{ExperimentResult} produced by ExperimentAgent and Sandbox Runner.}
+\label{tab:experiment-result}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.8cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Field} & \textbf{Meaning} \\
+\midrule
+\texttt{idea\_id} & Identifier of the idea under experiment \\
+\texttt{success} & The program finished and wrote a valid metric \\
+\texttt{metrics} & Metrics read from the \texttt{metrics} object of the run \\
+\texttt{primary\_metric} & Name of the primary metric, taken from \texttt{metrics.json} \\
+\texttt{primary\_goal} & Favorable direction: \texttt{minimize} or \texttt{maximize} \\
+\texttt{primary\_value} & Value of the primary metric for this run \\
+\texttt{artifacts} & Paths to \texttt{metrics.json} and to the plots \\
+\texttt{logs} & Attempt index, exit code, truncated log, and summaries of previous failed attempts \\
+\texttt{execution\_time\_seconds} & Runtime measured from outside the process \\
+\texttt{diff\_patch} & Difference between the original code and the code that was run \\
+\texttt{error\_traceback} & Error information on failure; empty on success \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Limitations of the current implementation}
+
+Sandbox Runner uses a separate process and a time limit, but it is not yet a fully isolated environment. The program generated by the LLM still shares the Python interpreter, the libraries, and the file and network access of the machine on which it runs. Within the scope of the Specialized Project, we accept this risk because the code runs only on a personal computer. The three control gates, Gate 1, Gate 2, and Gate 3, of Co-pilot mode are all available when the flag \texttt{-{}-interactive} is enabled, as verified in Section~\ref{sec:e2e-results}. Moving to a container such as Docker, with resource limits and with the network disabled, is left to a later stage. In addition, the repair limit currently counts runs rather than tokens, so it does not yet reflect the cost of LLM calls directly.
+
+% ---------------------------------------------------------------------------
+
+% ===========================================================================
+% Owner: Nhân (Section 4.4 in the assignment; extended relative to the outline)
+
+
+\subsubsection{ReviewAgent}
+\label{sec:impl-review}
+% Owner: Tuấn (design) and implementation update
+
+ReviewAgent is designed to turn experimental evidence ($E$) into a critique ($R$), which is the basis for choosing the next research step. In \texttt{src/agents/review\_agent.py}, the agent receives as its principal input an \texttt{ExperimentResult} (including the source-code difference \texttt{diff\_patch}, limited to at most 8\,000 characters in order to avoid overflowing the context), together with optional context comprising \texttt{ResearchIdea}, \texttt{ResearchPlan}, the original reference anchor \texttt{baseline\_metrics} ($B_0$), and the precomputed improvement ($\Delta$). If the caller does not pass ($\Delta$) directly, the agent computes ($\Delta$) from the primary metric of ($E$) and from $B_0$ according to the favorable direction \texttt{primary\_goal} (\texttt{maximize} or \texttt{minimize}), and then sends the full comparison block \texttt{baseline\_comparison}, together with \texttt{diff\_patch}, to \texttt{LLMClient} in order to produce a structured \texttt{Review} object.
+
+\paragraph{Critique data and verification constraints}
+
+The \texttt{Review} schema defines the idea identifier, an overall score from 0 to 10, the comment, the acceptance recommendation, a score for the soundness of the method, a novelty score, the hypothesis-confirmation state, and a suggestion for the next step. The prompt asks the LLM to compare \texttt{diff\_patch} with the change plan of the hypothesis in order to detect an implementation discrepancy or data leakage, and to take ($\Delta$) relative to $B_0$ as the principal quantitative criterion. These fields distinguish a program that ran successfully from a hypothesis that the evidence supports: \texttt{success = true} only indicates that execution and the metric are valid, and it is not sufficient to confirm a scientific hypothesis.
+
+In order to prevent biased or subjective evaluation by the LLM (for example, assigning a high score to a change that reduces performance), ReviewAgent enforces two invariants directly in source code after the LLM output is received:
+\begin{itemize}
+  \item When the experiment fails (\texttt{success = false}): \texttt{accepted = false} and \texttt{hypothesis\_confirmed = false} are required, the overall score is limited by $\texttt{score} \le 4.0$, and the field \texttt{suggested\_next\_steps} is required to be non-empty.
+  \item When the experiment succeeds but does not surpass the original reference anchor ($\Delta \le 0$), and the flag \texttt{enforce\_delta\_guard = true} (enabled by default in the proposed loop and disabled in the baseline loop): \texttt{hypothesis\_confirmed = false} and \texttt{accepted = false} are required, the overall score is limited by $\texttt{score} \le 5.0$, and a suggestion to change direction is added if the LLM left the next step empty.
+\end{itemize}
+In addition, \texttt{idea\_id} is always bound to \texttt{result.idea\_id}, \texttt{score} is clipped to the interval $[0, 10]$, and the two component scores \texttt{score\_soundness} and \texttt{score\_novelty} (when they differ from 0) are clipped to the interval $[1, 5]$, in order to preserve the consistency of the scale.
+
+\paragraph{Separation of critique and causal diagnosis}
+
+The \texttt{CausalDiagnosis} schema is defined separately in order to represent groups of causes such as a code error, an unsuitable hyperparameter, a preprocessing error, or an unsuitable hypothesis. Within the Specialized Project, the critique module ($R$) has been implemented and covered by unit tests. The automatic causal-diagnosis module ($D$) and the corresponding branching flow of the tree are retained at the level of a design interface, to be completed in the Graduation Thesis.
+
+\subsection{\textbf{Benchmark Templates}}
+\label{sec:impl-benchmarks}
+
+A benchmark is a problem whose data, measurement procedure, and favorable metric direction have been fixed in advance. Every idea in the loop runs on the same problem and is compared with the same original reference anchor, so results across iterations are comparable. We selected the two problems according to five requirements:
+\begin{enumerate}[label=(\roman*)]
+  \item the problem runs on CPU in one to two minutes, below the 120-second limit of Sandbox Runner;
+  \item it has one clear primary metric, together with a favorable direction, that is, increase or decrease;
+  \item there remains room for ideas to improve it, that is, the original reference anchor is not already too strong;
+  \item it can be reproduced by fixing the random seed;
+  \item it writes its own result in a shared format.
+\end{enumerate}
+
+The first problem is \emph{Toy Diffusion 2D}, a diffusion model on two-dimensional data, of the same kind as one of the code templates of The AI Scientist. The second is \emph{reduced Fashion-MNIST}, a familiar image-classification problem. The two problems represent two different problem types, data generation and classification, and two opposite metric directions, which checks that the loop is not tied to one kind of problem. Both are implemented in PyTorch \citep{paszke2019pytorch}.
+
+\subsubsection{Unified Output Format}
+\label{sec:output-contract}
+
+The module \texttt{benchmarks/output\_contract.py} specifies a single \texttt{metrics.json} format for every benchmark. The function that writes the result checks that the primary metric is present in the metric list, that the favorable direction is only \texttt{minimize} or \texttt{maximize}, and that the plot files exist before writing. Table~\ref{tab:output-contract} describes the fields; Listing~\ref{lst:metrics-json} is the actual file of Toy Diffusion 2D, with the configuration section abbreviated.
+
+\begin{table}[htbp]
+\centering
+\caption{Fields of the \texttt{metrics.json} file shared by the two benchmarks.}
+\label{tab:output-contract}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Field} & \textbf{Meaning} \\
+\midrule
+\texttt{benchmark} & Problem name: \texttt{toy\_diffusion} or \texttt{f\_mnist} \\
+\texttt{baseline\_name} & Name of the configuration of the original reference anchor \\
+\texttt{seed} & Random seed \\
+\texttt{success} & The program finished \\
+\texttt{primary\_metric} & Name of the primary metric \\
+\texttt{primary\_goal} & Favorable direction: \texttt{minimize} or \texttt{maximize} \\
+\texttt{primary\_value} & Value of the primary metric \\
+\texttt{metrics} & All metrics, as floating-point numbers \\
+\texttt{elapsed\_seconds} & Runtime measured inside the program \\
+\texttt{config} & Experimental configuration \\
+\texttt{artifacts} & Names of the plot files \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{lstlisting}[caption={The \texttt{metrics.json} file of Toy Diffusion 2D (the \texttt{config} section is abbreviated).},label={lst:metrics-json}]
+{
+  "benchmark": "toy_diffusion",
+  "baseline_name": "mlp_ddpm_8gaussians",
+  "seed": 0,
+  "success": true,
+  "primary_metric": "kl_divergence",
+  "primary_goal": "minimize",
+  "primary_value": 1.3865847816904353,
+  "metrics": {
+    "train_loss": 0.38126353174448013,
+    "val_loss": 0.415934506803751,
+    "kl_divergence": 1.3865847816904353
+  },
+  "elapsed_seconds": 2.9921,
+  "config": { ... },
+  "artifacts": ["loss_curve.png", "samples.png"]
+}
+\end{lstlisting}
+
+\subsubsection{Toy Diffusion 2D}
+\label{sec:toy-diffusion}
+
+\paragraph{Data.} The data are a mixture of eight isotropic Gaussian distributions with standard deviation 0.2, whose centers are placed evenly on a circle of radius 2. The training set has 4\,096 points and the validation set has 1\,024 points, and each set is generated with a different seed.
+
+\paragraph{Model.} We use a denoising diffusion probabilistic model (DDPM) \citep{ho2020ddpm}. The forward process adds noise according to
+\begin{equation}
+  x_t = \sqrt{\bar{\alpha}_t}\,x_0 + \sqrt{1-\bar{\alpha}_t}\,\epsilon,
+  \qquad \epsilon \sim \mathcal{N}(0, I),
+  \qquad \bar{\alpha}_t = \prod_{s=1}^{t}(1-\beta_s),
+  \label{eq:ddpm-forward}
+\end{equation}
+with $T = 50$ steps and $\beta_t$ increasing linearly from $10^{-4}$ to $0.2$. The denoising network $\epsilon_\theta$ is a multilayer perceptron whose input has three dimensions, the coordinate $x_t$ and the normalized time step $t/(T-1)$, with two hidden layers of 128 units and the SiLU activation, for a total of 17\,282 parameters. The network is trained with the loss
+\begin{equation}
+  \mathcal{L} = \mathbb{E}_{x_0, t, \epsilon}
+    \left\lVert \epsilon - \epsilon_\theta(x_t, t) \right\rVert^2
+  \label{eq:ddpm-loss}
+\end{equation}
+for 1\,500 steps, with batch size 256 and the Adam optimizer at learning rate $10^{-3}$. After training, 1\,024 points are generated by the reverse sampling process of DDPM.
+
+\paragraph{Calibration of the noise schedule.} The first version used $\beta_t$ from $10^{-4}$ to $0.02$, the range commonly used for a chain of about 1\,000 steps, with $T = 40$, 250 training steps, and a hidden layer of 64 units. On a short chain of only a few dozen steps, this schedule does not bring the data close to standard noise ($\bar{\alpha}_T \approx 0.67$), so reverse sampling starts from a distribution different from the one used in training. The generated points are only an unstructured cloud, with a KL value of about 2.21. The current configuration raises $\beta_T$ to $0.2$, which yields $\bar{\alpha}_T \approx 0.0046$, close enough to standard noise, and it also increases $T$, the number of training steps, and the hidden-layer width as described above. After this change, the generated points lie on the circle of the data.
+
+\paragraph{Metric.} The primary metric is the Kullback--Leibler divergence between the data distribution and the distribution of generated samples, estimated on a histogram grid of $32 \times 32$ bins covering the region $[-4, 4]^2$:
+\begin{equation}
+  D_{\mathrm{KL}}(P \,\Vert\, Q) = \sum_{i} p_i \log\frac{p_i}{q_i},
+  \label{eq:kl}
+\end{equation}
+where $p_i$ and $q_i$ are the proportions of data points and generated points that fall into bin $i$, each increased by $10^{-6}$ in order to avoid division by zero. The reference data are 1\,024 new points, disjoint from the training set. A lower value is better. The program also records the mean squared error of the noise on the training set and on the validation set, together with two figures: the loss curve and a comparison of the data with the generated samples. The file \texttt{train.py} locates the project root by walking upward until it finds \texttt{benchmarks/output\_contract.py}. A copy inside \texttt{runs/} can therefore still import the contract that writes \texttt{metrics.json}. \texttt{parents[2]} is used only when that directory is not found.
+
+\subsubsection{Reduced Fashion-MNIST}
+\label{sec:fmnist}
+
+\paragraph{Data.} Fashion-MNIST \citep{xiao2017fashionmnist} consists of grayscale images of size $28 \times 28$ from 10 classes of fashion products, with 60\,000 training images and 10\,000 test images. In order to keep the runtime short, the program draws 2\,000 training images and 500 test images at random with a fixed seed. Images are normalized to the interval $[-1, 1]$. The data directory does not sit next to the copy of \texttt{train.py}. The function \texttt{resolve\_data\_dir} first consults the environment variable \texttt{FMNIST\_DATA\_DIR}, and then searches for \texttt{benchmarks/f\_mnist/data} by walking upward from the location of the file. Sandbox Runner sets this variable when it is absent, so the iterations share one cache. \texttt{torchvision} downloads the data only when the cache is empty.
+
+\paragraph{Model.} The small convolutional network consists of two convolutional blocks of size $3 \times 3$, with 16 and 32 filters. Each block has a ReLU and a max-pooling layer of size $2 \times 2$, followed by a hidden layer of 64 units and an output layer of 10 classes. The network has 105\,866 parameters and is trained for one epoch with batch size 64 and Adam at learning rate $10^{-3}$. The shuffle order of the data is also fixed by the seed.
+
+\paragraph{Metric.} The primary metric is accuracy on the test set; a higher value is better. The program also records the mean cross-entropy loss on the training set and on the test set, together with two figures: the loss curve over batches and eight sample predictions on the test set.
+
+The configuration of the original reference anchor is deliberately small: one epoch on 2\,000 images is not enough for the network to converge, so ideas such as increasing the number of epochs, changing the architecture, or adding normalization have room to produce a measurable difference. Table~\ref{tab:benchmark-config} summarizes the configuration of the two benchmarks.
+
+\begin{table}[htbp]
+\centering
+\caption{Configuration of the original reference anchor for the two benchmarks.}
+\label{tab:benchmark-config}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm}
+                             >{\raggedright\arraybackslash}X
+                             >{\raggedright\arraybackslash}X}
+\toprule
+& \textbf{Toy Diffusion 2D} & \textbf{Reduced Fashion-MNIST} \\
+\midrule
+Problem type & Data generation & Image classification \\
+Data & 8 Gaussian clusters, 4\,096 training points & 2\,000 training images, 500 test images \\
+Model & MLP, 2 hidden layers of 128 units, 17\,282 parameters & CNN, 2 convolutional blocks, 105\,866 parameters \\
+Training & 1\,500 steps, batch 256, Adam $10^{-3}$ & 1 epoch, batch 64, Adam $10^{-3}$ \\
+Primary metric & \texttt{kl\_divergence} (decrease) & \texttt{test\_accuracy} (increase) \\
+Secondary metrics & \texttt{train\_loss}, \texttt{val\_loss} & \texttt{train\_loss}, \texttt{test\_loss} \\
+Plots & \texttt{loss\_curve.png}, \texttt{samples.png} & \texttt{loss\_curve.png}, \texttt{predictions.png} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+% ---------------------------------------------------------------------------
+% Owner: Nhân
+
+\subsection{\textbf{Unit and Integration Testing}}
+\label{sec:testing}
+
+\subsubsection{Planner, IdeaGenerator, and NoveltyChecker}
+\label{sec:test-reasoning}
+% Owner: Tuấn
+
+The reasoning and retrieval agents have 40 unit tests (\texttt{unittest}). LLM and arXiv responses are simulated so that the result does not depend on an API key, on the state of the network, or on the randomness of the model. Some tests use the real \texttt{LLMClient} and the real arXiv wrapper, but replace the service response with predetermined data. Table~\ref{tab:unit-tests-reasoning} summarizes the scope.
+
+\begin{table}[htbp]
+\centering
+\caption{Tests of the reasoning and retrieval agents.}
+\label{tab:unit-tests-reasoning}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}
+                             r >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Component} & \textbf{Tests} & \textbf{Principal content} \\
+\midrule
+Planner & 9 & Inputs, the plan, the benchmark, provider errors, the CLI, and the shared LLM client \\
+IdeaGenerator & 13 & Count, content, identifiers, the $B_0$/\texttt{train.py} context of the original reference anchor, duplicate hypotheses, and integration with the Planner \\
+NoveltyChecker & 13 & Ideas already tried, queries, evidence, URL provenance, errors, and integration of the three agents \\
+ArxivSearch & 5 & Abstract limit, timeout, worker errors, and the retrieval wrapper \\
+\midrule
+\textbf{Total} & \textbf{40} & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The tests confirm that an invalid input is rejected before a service is called, that a hypothesis duplicating an idea already tried skips the LLM and the search, that an empty search result is not treated as evidence of novelty, and that the LLM cannot replace an identifier or insert a URL into the provenance fields assigned by the program. Provider errors and timeouts are checked so that no fabricated idea or conclusion is created when a service fails.
+
+The two integration flows that are checked are Planner to IdeaGenerator, and Planner to IdeaGenerator and then NoveltyChecker. In the scenario that generates one idea, with no duplicate of an idea already tried and with documents available, the shared LLM client records four calls: planning, idea generation, query generation, and novelty assessment. All 40~tests of the reasoning agents (9~Planner, 13~IdeaGenerator, 13~NoveltyChecker, and 5~ArxivSearch) pass, together with the 10~execution tests (Section~\ref{sec:test-experiment}) and the 23~orchestration and critique tests, which raises the number of automated tests passed by the repository to 73/73.
+
+\subsubsection{ExperimentAgent and Sandbox Runner}
+\label{sec:test-experiment}
+
+Ten unit tests in \texttt{tests/test\_experiment\_sandbox.py} check Sandbox Runner and ExperimentAgent independently of the other agents. The input idea is read from the simulated file \texttt{tests/fixtures/mock\_idea.json}. In place of a real LLM, the tests use an object that replies according to a predetermined script, so no API key is required and the result does not depend on a model. Table~\ref{tab:unit-tests-experiment} describes each test.
+
+\begin{table}[htbp]
+\centering
+\caption{Unit tests of ExperimentAgent and Sandbox Runner.}
+\label{tab:unit-tests-experiment}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{6.5cm}
+                             >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Test} & \textbf{What is checked} \\
+\midrule
+{\scriptsize\path{test_success_reads_nested_metrics}}
+  & The numeric metrics inside the \texttt{metrics} object are read correctly, non-metric fields are dropped, and the plots and the log are collected \\
+{\scriptsize\path{test_runtime_error_is_captured}}
+  & A failing program returns \texttt{success = false}. An old result file in the directory is not counted \\
+{\scriptsize\path{test_timeout_does_not_raise}}
+  & A program that runs for more than 1 second is stopped and returns \texttt{TimeoutExpired} instead of raising an exception \\
+{\scriptsize\path{test_repairs_once_using_mock_idea}}
+  & The first code version fails, the error log is returned to the LLM, the repaired version runs, the metric equals the expected value, and the final log still contains the error of the first attempt \\
+{\scriptsize\path{test_stops_after_three_repairs}}
+  & The LLM always returns failing code. The agent stops after exactly four runs, and the final log still contains the error markers of attempts 1 and 3 \\
+\texttt{\scriptsize test\_keeps\_primary\_objective\_}\newline\texttt{\scriptsize from\_metrics\_json}
+  & \texttt{primary\_metric}, \texttt{primary\_goal}, and \texttt{primary\_value} are preserved. These fields are not placed in the \texttt{metrics} dictionary \\
+\texttt{\scriptsize test\_primary\_value\_falls\_back\_}\newline\texttt{\scriptsize to\_named\_metric}
+  & When \texttt{primary\_value} is missing, the value is taken from the metric of the same name. An invalid \texttt{primary\_goal} is dropped \\
+{\scriptsize\path{test_child_uses_shared_fmnist_cache}}
+  & The child process receives \texttt{FMNIST\_DATA\_DIR} pointing at the shared cache \\
+{\scriptsize\path{test_env_overrides_script_location}}
+  & \texttt{FMNIST\_DATA\_DIR} takes priority over the location of the file being run \\
+\texttt{\scriptsize test\_walks\_up\_to\_benchmark\_cache\_}\newline\texttt{\scriptsize for\_a\_copied\_script}
+  & A copy inside \texttt{runs/} can still find \texttt{benchmarks/f\_mnist/data} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+All ten tests pass when run from the \texttt{ai-scientist} directory with the command:
+\begin{center}
+\texttt{\small python -m unittest tests.test\_experiment\_sandbox -v}
+\end{center}
+
+\subsubsection{Core Orchestrator, ReviewAgent, and Full-Repository Summary}
+\label{sec:test-orchestrator}
+% Owner: Cầu
+
+In order to verify the full orchestration flow and the critique layer independently of the external API, we implemented 23~offline unit and integration tests in \texttt{tests/test\_core\_orchestrator.py} (16~tests) and \texttt{tests/test\_review\_agent.py} (7~tests):
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+    \item \textbf{Budget, Store, and SelectionStrategy (8~tests):} They check enforcement of the limits on LLM calls and on experiments, synchronization of \texttt{sync\_llm\_calls()} into \texttt{BudgetState}, saving and reading of \texttt{IterationRecord} and \texttt{TreeNode}, and the selection modes \texttt{novelty\_first} and \texttt{highest\_score}.
+    \item \textbf{IterationManager and the CLI (8~tests):} They check automatic loading of the original reference anchor $B_0$ and computation of $\Delta$, first-order Markov feedback in the baseline loop (\texttt{baseline}), assignment of \texttt{iteration} and \texttt{parent\_idea\_id}, enforcement of $\Delta > 0$ for \texttt{CumulativeMemory} in the proposed loop (\texttt{proposed}), synchronization of \texttt{Budget} with \texttt{call\_count}, the three control gates (Gate~1, Gate~2, and Gate~3) of Co-pilot mode, and the command-line arguments of \texttt{src/main.py}.
+    \item \textbf{ReviewAgent (7~tests):} They check binding of \texttt{idea\_id}, passing of \texttt{diff\_patch} and of $B_0$/$\Delta$, enforcement of a score $\le 4.0$ when \texttt{success = false}, and enforcement of \texttt{accepted = false}, \texttt{hypothesis\_confirmed = false}, and a score $\le 5.0$ when $\Delta \le 0$.
+\end{itemize}
+
+Table~\ref{tab:test-summary-all} summarizes the result of running the full automated test suite of the repository with the command \texttt{python -m unittest discover -s tests -v}.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of the automated tests of the whole system.}
+\label{tab:test-summary-all}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.5cm}
+                             >{\raggedright\arraybackslash}X
+                             r r}
+\toprule
+\textbf{Test file} & \textbf{Module scope} & \textbf{Passed / total} & \textbf{Rate} \\
+\midrule
+\texttt{\footnotesize test\_planner.py} & \texttt{Planner} & 9 / 9 & 100\% \\
+\texttt{\footnotesize test\_idea\_generator.py} & \texttt{IdeaGenerator} & 13 / 13 & 100\% \\
+\texttt{\footnotesize test\_novelty\_checker.py} & \texttt{NoveltyChecker}, \texttt{ArxivSearch} & 18 / 18 & 100\% \\
+\texttt{\footnotesize test\_experiment\_sandbox.py} & \texttt{ExperimentAgent}, \texttt{SandboxRunner} & 10 / 10 & 100\% \\
+\texttt{\footnotesize test\_core\_orchestrator.py} & \texttt{Budget}, \texttt{Store}, \texttt{Selection}, \texttt{Manager}, CLI & 16 / 16 & 100\% \\
+\texttt{\footnotesize test\_review\_agent.py} & \texttt{ReviewAgent} & 7 / 7 & 100\% \\
+\midrule
+\textbf{Total} & \textbf{All 6 test suites} & \textbf{73 / 73} & \textbf{100\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+All 73/73~tests pass (the total runtime is under 5~seconds), which confirms the correctness of the logic, of the data contracts, and of the fault tolerance of the whole system before experiments are run against the real API.
