@@ -1,0 +1,331 @@
+\section{Experiments and Results}
+\label{sec:experiments}
+% Owners: Tuấn/Cầu (5.1), Nhân (5.2, 5.3, 5.4)
+
+\textit{This chapter presents the experimental setup and the evaluation of the system on the two benchmarks. Section~5.1 describes the language-model configuration, the prompt rules, the execution limits, and the reproducibility protocol. Section~5.2 reports the metrics of the original reference anchor for the two benchmarks and the convention used to standardize the improvement $\Delta$. Section~5.3 presents the one-to-one paired comparison between the 4-parameter baseline loop and the proposed loop, which uses six of the eight core parameters, together with the verification of Co-pilot mode, comprising Gate~1, Gate~2, and Gate~3, and an independent reproducibility check. Finally, Section~5.4 discusses the results as a whole and the limitations that remain after the experimental process has been completed.}
+
+\subsection{\textbf{Experimental Setup}}
+\label{sec:experimental-setup}
+% Owner: Tuấn; the machine used for the benchmark runs is reported in Section 5.2.
+
+The report distinguishes three levels of evaluation: an independent run of the code of the original reference anchor, logic and integration tests with simulated data, and a research-loop run that calls an LLM and retrieves real documents. Section~\ref{sec:baseline-results} presents the first level, and Section~\ref{sec:testing} presents the second. The third level is the set of 16~one-to-one paired runs in Section~\ref{sec:e2e-results}. The six measures for Objectives~1, 2, and~3 in Section~\ref{sec:evaluation} are the $\Delta$ metric, the Experiment Success Rate, Novelty provenance, Reproducibility, Cost/API calls, and wall-clock time.
+
+\subsubsection{LLM and Prompt Configuration}
+
+The agents use \texttt{LLMClient} with the configuration in \texttt{configs/models.yaml}. The model name is selected in the following order: the overriding argument at the call, the agent configuration inherited from the shared configuration, the environment variable \texttt{LLM\_MODEL}, and then the default value in the source code. The provider and model fields in the YAML file are currently set to \texttt{null}, so that the default is inherited. The default string in the client, and in every run of Section~\ref{sec:e2e-results}, is \texttt{gemini-flash-lite-latest}, with a free-tier limit of about 15 calls per minute. In order to keep the run continuous over the network, \texttt{LLMClient} uses the REST protocol with a timeout of 300~seconds, waits automatically on the rate-limit error HTTP~429 or the overload error HTTP~503, and falls back automatically to \texttt{method="json\_mode"} if \texttt{structured()} receives an output of \texttt{None} or a \texttt{ValidationError}.
+
+The prompt of each agent resides in the corresponding module, so that it can be compared with the source code. Concretely, the Planner is required not to fabricate the metrics of the original reference anchor. IdeaGenerator additionally receives the context of the original reference anchor $B_0$, comprising \texttt{train\_loss}, \texttt{test\_loss}/\texttt{val\_loss}, the primary metric, the configuration from \texttt{baseline\_out/metrics.json}, and a summary of the original \texttt{train.py}, in order to diagnose underfitting or overfitting and to separate a prediction from a measured result. NoveltyChecker uses only the documents that are supplied to it, and ExperimentAgent requires the program to write the metrics itself. ReviewAgent receives \texttt{diff\_patch} together with the comparison block of the original reference anchor, comprising $B_0$ and $\Delta$, and enforces the outcome directly in source code: it sets \texttt{accepted = false} and \texttt{hypothesis\_confirmed = false}, with $\texttt{score} \le 4.0$, when the experiment fails with \texttt{success = false}, and $\texttt{score} \le 5.0$ when the experiment does not surpass the original reference anchor, that is, when $\Delta \le 0$. Table~\ref{tab:agent-settings} lists the parameters currently set in the code.
+
+\begin{table}[htbp]
+\centering
+\caption{LLM-call parameters in the source code. Section~\ref{sec:e2e-results} tests both
+\texttt{ideas\_per\_iteration = 1} and \texttt{3}.}
+\label{tab:agent-settings}
+\small
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}
+                             c >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Processing step} & \textbf{Temperature} & \textbf{Output} \\
+\midrule
+Planner & 0.2 & A plan according to the \texttt{ResearchPlan} schema \\
+IdeaGenerator & 0.7 & A batch of ideas; three ideas by default \\
+Query generation & 0.0 & An English query of at most 300 characters \\
+Novelty assessment & 0.0 & A decision and a rationale based on the evidence \\
+ExperimentAgent & 0.2 & A complete Python file, to be run or repaired \\
+ReviewAgent & 0.2 & A comment and scores according to the \texttt{Review} schema \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Execution Limits and Reproducibility}
+
+Document retrieval prefers \texttt{export.arxiv.org} and falls back automatically to the OpenAlex API, filtered to the arXiv source, on the service errors HTTP~403 or HTTP~503. Each query takes at most three abstracts, each of at most 2\,000 characters, with a default timeout of 30 seconds for the search task. Sandbox Runner has a default timeout of 120 seconds for each program run. ExperimentAgent allows three repairs after the first version, that is, at most four executions of one idea. The limit of 120 seconds applies to each code run. It is not a limit on all four runs together, and it is not a limit on the LLM calls.
+
+Under the \textbf{reproducibility protocol}, both benchmarks fix the random seed at \texttt{seed = 0}. Each iteration stores the full record \texttt{iteration\_XXX.json}, the generated source file \texttt{train.py}, the difference \texttt{diff\_patch} relative to the original code, and the file \texttt{baseline\_out/metrics.json} in a separate directory \texttt{iter\_XXX\_<idea\_id>/}, so that an independent rerun can be checked in Section~\ref{sec:copilot-repro}.
+
+\subsection{\textbf{Benchmark Baseline Results}}
+\label{sec:baseline-results}
+
+This section reports the metrics of the original reference anchor of the two benchmarks described in Section~\ref{sec:impl-benchmarks}. These are the results of code written by hand by the group, with no participation of an agent. Every idea in the research loop is compared with these values.
+
+\subsubsection{Execution Environment}
+
+The two programs were run on the CPU of a personal computer, using Python 3.10.11 and PyTorch 2.14.1+cpu, with the random seed equal to 0. Each benchmark was run by one command from the \texttt{ai-scientist} directory:
+\begin{lstlisting}
+python benchmarks/toy_diffusion/train.py
+python benchmarks/f_mnist/train.py
+\end{lstlisting}
+The results were written to the \texttt{baseline\_out/} directory of each benchmark.
+
+\subsubsection{Metrics}
+
+Table~\ref{tab:baseline-metrics} summarizes the contents of the two \texttt{metrics.json} files.
+
+\begin{table}[htbp]
+\centering
+\caption{Metrics of the original reference anchor of the two benchmarks, seed 0.
+The sign $\downarrow$ means that a lower value is better, and the sign $\uparrow$ means that a higher value is better. The values of $\Delta$ in Section~\ref{sec:e2e-results} are computed from the unrounded metrics in \texttt{metrics.json}.}
+\label{tab:baseline-metrics}
+\small
+\setstretch{1.1}
+\begin{tabular}{llrl}
+\toprule
+\textbf{Benchmark} & \textbf{Metric} & \textbf{Value} & \textbf{Role} \\
+\midrule
+\multirow{3}{*}{Toy Diffusion 2D}
+  & \texttt{kl\_divergence} $\downarrow$ & \textbf{1.3866} & Primary metric \\
+  & \texttt{train\_loss} $\downarrow$    & 0.381 & Secondary metric \\
+  & \texttt{val\_loss} $\downarrow$      & 0.416 & Secondary metric \\
+\midrule
+\multirow{3}{*}{Reduced Fashion-MNIST}
+  & \texttt{test\_accuracy} $\uparrow$   & \textbf{0.688} & Primary metric \\
+  & \texttt{train\_loss} $\downarrow$    & 1.668 & Secondary metric \\
+  & \texttt{test\_loss} $\downarrow$     & 0.968 & Secondary metric \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The runtime measured inside the program is stored as \texttt{elapsed\_seconds} in \path{baseline_out/metrics.json}. It is \texttt{2.9921}~seconds for Toy Diffusion 2D and \texttt{0.8192}~seconds for Fashion-MNIST when the data are already present on the machine. The first run of Fashion-MNIST takes about 20 seconds because the data must be downloaded. Both are far below the 120-second limit of Sandbox Runner, so an idea may increase the amount of computation by several tens of times and still remain within the limit.
+
+\subsubsection{Reduced Fashion-MNIST}
+
+Figure~\ref{fig:fmnist} shows the loss curve over batches and eight sample predictions. Accuracy on the test set is 0.688. The training loss in Table~\ref{tab:baseline-metrics}, equal to 1.668, is higher than the test loss of 0.968 because it is the mean over the whole epoch, including the first batches while the weights are still random; the test loss is measured after training has finished. The curve in Figure~\ref{fig:fmnist-loss} falls from about 2.3 to about 1.0 over 32 batches and is still decreasing at the end of the epoch, which shows that the model has not converged. Among the eight sample images, the model mistakes a pullover for a coat, two classes whose shapes are close in this dataset.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.44\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{fmnist_loss_curve.png}
+  \caption{Loss curve over batches}
+  \label{fig:fmnist-loss}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.54\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{fmnist_predictions.png}
+  \caption{Eight sample predictions on the test set}
+  \label{fig:fmnist-predictions}
+\end{subfigure}
+\caption{Result of the original reference anchor for reduced Fashion-MNIST.}
+\label{fig:fmnist}
+\end{figure}
+
+The accuracy of 0.688 is far below the level that a small convolutional network can attain when it is fully trained on Fashion-MNIST. The original reference anchor is intentionally short, one epoch on 2\,000 images, so that it runs on CPU. The consequence is that the model is still underfitting: the loss is still decreasing at the final batch. In that regime, flipping images, rotating images, or applying dropout makes the training data harder and usually lowers the accuracy.
+
+\subsubsection{Toy Diffusion 2D}
+
+Figure~\ref{fig:toy-diffusion} shows the loss curve and the generated samples of the model at the original reference anchor. The loss on the validation set falls quickly from about 0.92 to below 0.5 in the first 200 steps, then fluctuates around 0.4--0.45 and stays close to the training loss, which shows that the model is not yet overfitting. The generated points already lie on the circle of radius 2 of the data, but they have not separated into eight distinct clusters; they are spread along the circle. This is why the KL value remains 1.3866: the sample distribution is correct in its overall shape but incorrect in its local density. This gap is clear room for ideas such as increasing the number of training steps, changing the noise schedule, or replacing the architecture of the denoising network.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{toy_diffusion_loss_curve.png}
+  \caption{Loss curve}
+  \label{fig:toy-diffusion-loss}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{toy_diffusion_samples.png}
+  \caption{Data on the left and generated samples on the right}
+  \label{fig:toy-diffusion-samples}
+\end{subfigure}
+\caption{Result of the original reference anchor for Toy Diffusion 2D.}
+\label{fig:toy-diffusion}
+\end{figure}
+
+\subsubsection{Using Baselines Inside the Loop}
+
+The two benchmarks have opposite metric directions, so the improvement of an idea is reduced to one convention: a positive value means better than the original reference anchor. For the primary metric $m$ of the idea and $m_0$ of the original reference anchor,
+\begin{equation}
+  \Delta =
+  \begin{cases}
+    m - m_0, & \text{if the metric is to be increased (\texttt{maximize})},\\
+    m_0 - m, & \text{if the metric is to be decreased (\texttt{minimize})}.
+  \end{cases}
+  \label{eq:delta}
+\end{equation}
+The sign of $\Delta$ is taken from \texttt{primary\_goal} in the \texttt{metrics.json} of the code at the original reference anchor. \texttt{SandboxRunner} preserves the fields \texttt{primary\_metric}, \texttt{primary\_goal}, and \texttt{primary\_value} on \texttt{ExperimentResult}. At the same time, \texttt{IterationManager} loads the original reference anchor $B_0$ automatically from \path{baseline_out/metrics.json} before iteration~1, so that \texttt{ReviewAgent} and \texttt{CumulativeMemory} compute $\Delta$ automatically according to \eqref{eq:delta} from the unrounded values in \texttt{metrics.json}.
+
+\subsubsection{Limitations of Baseline Results}
+
+First, each benchmark has so far been run with only one seed, so there is not yet a standard deviation across runs. When an idea is evaluated, a small difference may be only random fluctuation; we expect to run the original reference anchor with several seeds before comparing. Second, the KL metric is estimated on a histogram grid, so it depends on the bin size and on the number of samples. Third, the test set of 500 Fashion-MNIST images is small: each image that is classified correctly or incorrectly changes the accuracy by 0.002.
+
+
+\subsection{\textbf{End-to-End Controlled Evaluation}}
+\label{sec:e2e-results}
+
+We carry out a one-to-one paired comparison of two configurations on the same experimental platform. The first configuration is the \textbf{4-parameter} baseline loop, that is, the \texttt{baseline} flag comprising $I, L, E, R$ with first-order Markov feedback. It does not load the original reference anchor $B_0$ or the AST configuration of the source code $G$, it does not use the cumulative memory $M$, and it does not enforce $\Delta$ in ReviewAgent. The second configuration is the proposed loop with \textbf{six of the eight core parameters}, that is, the \texttt{proposed} flag, which adds the anchor $G$, the cumulative memory $M$ written only when $\Delta > 0$, the enforcement mechanism for $\Delta \le 0$, and the budget counter $B$. On the two benchmarks, we designed \textbf{four equivalent comparison scenarios}, for a total of \textbf{16 runs}, all using the model \texttt{gemini-flash-lite-latest}, \texttt{seed = 0}, and \texttt{max\_iterations = 3}:
+\begin{enumerate}[itemsep=1pt,topsep=2pt]
+    \item \textbf{Scenario 1 --- single-idea mode, with \texttt{ideas\_per\_iteration = 1}:}
+    A one-to-one comparison between \texttt{baseline} running automatically at \path{eval_base4p_*_3} and \texttt{proposed} in passive-approval mode, which only presses \texttt{y} and enters no steering note, at \path{eval_copilot_*_3}. Both branches receive no substantive intervention from a human, but the \texttt{proposed} branch still passes through the passive \texttt{y} stops.
+    \item \textbf{Scenario 2 --- multi-idea mode, with \texttt{ideas\_per\_iteration = 3}
+    and \texttt{novelty\_first}:} A one-to-one comparison between \texttt{baseline} at
+    \path{eval_base4p_multi_*_3} and \texttt{proposed} at
+    \path{eval_multi_*_3}.
+    \item \textbf{Scenario 3 --- Co-pilot Gate-1 Reject, with \texttt{-{}-interactive} enabled:}
+    At iteration~1, the user rejects the idea at Gate~1 with the choice \texttt{n}, together with a steering \texttt{notes} sentence, and then approves with \texttt{y} at iterations~2 and~3. This scenario compares \texttt{baseline} at
+    \path{eval_base4p_reject_*_3} with \texttt{proposed} at
+    \path{eval_reject_*_3}.
+    \item \textbf{Scenario 4 --- Co-pilot Expert Steering, with \texttt{-{}-interactive} enabled:}
+    The user approves with \texttt{y} for all 3~iterations, together with the same pair of \texttt{steering\_notes} at Gate~3 in iterations~1 and~2. This scenario compares \texttt{baseline} at \path{eval_base4p_steered_*_3} with \texttt{proposed} at \path{eval_steered_*_3}.
+\end{enumerate}
+
+All \textbf{16/16 runs}, corresponding to 48~iterations comprising 44~executed sandbox experiments and 4~iterations stopped deliberately at Gate~1, were carried out on 01--02/12/2026 on the same CPU machine, running Python~3.13.2 and PyTorch~2.15.0+cpu. The two original reference anchors in Section~\ref{sec:baseline-results} were measured earlier on Python~3.10.11 and PyTorch~2.14.1+cpu, so the interpreter version differs between the machine that measured the original reference anchor and the machine that ran the 16 paired comparisons. The three final \texttt{baseline} runs on 02/12/2026, namely \path{eval_base4p_reject_toy_3}, \path{eval_base4p_steered_fmnist_3}, and \path{eval_base4p_steered_toy_3}, use the OpenAlex API fallback filtered to the arXiv source, because the server \texttt{export.arxiv.org} returned \texttt{HTTP 403}. Every value of $\Delta$ in the tables below is computed from the unrounded metric in \texttt{metrics.json} relative to the original reference anchor $m_0$ in Table~\ref{tab:baseline-metrics}.
+
+For Scenario~4, the steering notes at Gate~3 were written as concrete technical instructions for the two benchmarks and are stored verbatim in \texttt{human\_feedback} inside the \texttt{runs/} directory. On Fashion-MNIST, the note of iteration~1 proposes an increase to 12--15~epochs, the addition of \texttt{BatchNorm2d}, an expansion of the convolutional channels from 32 to 64, and the use of \texttt{AdamW} with \texttt{CosineAnnealingLR}. The note of iteration~2 proposes an increase to 18--20~epochs together with \texttt{RandomHorizontalFlip}, \texttt{Dropout(0.25)}, and \texttt{label\_smoothing=0.05}. On Toy Diffusion~2D, the note of iteration~1 proposes keeping 100 diffusion steps, expanding \texttt{NoiseMLP} with \texttt{hidden=256}, using a cosine noise schedule, and training for 4\,000 steps with \texttt{CosineAnnealingLR}. The note of iteration~2 proposes adding an exponential moving average (EMA) with \texttt{decay=0.995}, increasing the training length to 6\,000 steps, and setting \texttt{batch\_size=512}. Because these notes already specify the architectural direction and the training schedule, the strong performance gain in Scenario~4 reflects the direct guidance of a human combined with the code-generation ability of the agent. It is not a contribution of the cumulative memory $M$ alone.
+
+\subsubsection{Reduced Fashion-MNIST}
+
+Table~\ref{tab:e2e-fmnist} and Figure~\ref{fig:e2e-fmnist-chart} summarize the result of each iteration and the best value of all 4 one-to-one comparison scenarios on reduced Fashion-MNIST, with the original reference anchor $m_0 = 0.688$ in the \texttt{maximize} direction.
+
+\begin{table}[htbp]
+\centering
+\caption{One-to-one comparison of four scenarios between \texttt{baseline} and
+\texttt{proposed} on reduced Fashion-MNIST, with $m_0 = 0.688\uparrow$,
+\texttt{seed = 0}, and \texttt{gemini-flash-lite-latest}. The symbol ``Rej.'' denotes an iteration stopped deliberately at Gate~1.}
+\label{tab:e2e-fmnist}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.35cm}
+                             >{\raggedright\arraybackslash}p{1.8cm}
+                             c c c c c r}
+\toprule
+\textbf{Scenario} & \textbf{Mode} & \textbf{V1 ($m / \Delta$)} &
+\textbf{V2 ($m / \Delta$)} & \textbf{V3 ($m / \Delta$)} & \textbf{Best} &
+\textbf{Exps} & \textbf{Calls} \\
+\midrule
+\multirow{2}{*}{1. Single-idea}
+  & \texttt{baseline} & 0.756 ($+0.068$) & 0.776 ($+0.088$) & 0.712 ($+0.024$) & 0.776 & 3/3 & 18 \\
+  & \texttt{proposed} & 0.756 ($+0.068$) & 0.792 ($+0.104$) & 0.808 ($+0.120$) & \textbf{0.808} & 3/3 & 19 \\
+\midrule
+\multirow{2}{*}{2. Multi-idea}
+  & \texttt{baseline} & 0.756 ($+0.068$) & 0.730 ($+0.042$) & 0.690 ($+0.002$) & 0.756 & 3/3 & 38 \\
+  & \texttt{proposed} & 0.602 ($-0.086$) & 0.756 ($+0.068$) & 0.792 ($+0.104$) & \textbf{0.792} & 3/3 & 34 \\
+\midrule
+\multirow{2}{*}{3. Gate-1 Reject}
+  & \texttt{baseline} & Rej.             & 0.860 ($+0.172$) & 0.854 ($+0.166$) & 0.860 & 2/2 & 18 \\
+  & \texttt{proposed} & Rej.             & 0.860 ($+0.172$) & 0.880 ($+0.192$) & \textbf{0.880} & 2/2 & \textbf{15} \\
+\midrule
+\multirow{2}{*}{4. Expert Steering}
+  & \texttt{baseline} & 0.756 ($+0.068$) & 0.874 ($+0.186$) & 0.786 ($+0.098$) & 0.874 & 3/3 & 17 \\
+  & \texttt{proposed} & 0.756 ($+0.068$) & 0.868 ($+0.180$) & 0.885 ($+0.197$) & \textbf{0.885} & 3/3 & 18 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{chart_fmnist_1to1.png}
+\caption{Comparison of the best accuracy of the baseline loop and of the proposed loop across the four scenarios of reduced Fashion-MNIST.}
+\label{fig:e2e-fmnist-chart}
+\end{figure}
+
+On Fashion-MNIST, all \textbf{22/22 sandbox experiments} finished successfully with \texttt{success = true}, in \texttt{6.10} to \texttt{38.77}~seconds per iteration, because of the shared data cache \texttt{FMNIST\_DATA\_DIR}. The \texttt{proposed} mode outperforms \texttt{baseline} in \textbf{all 4/4 comparison scenarios}:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Stability of the trajectory:} In all 4 scenarios, \texttt{baseline} declines at the final iteration, from \texttt{0.776} to \texttt{0.712}, from \texttt{0.756} to \texttt{0.690}, from \texttt{0.860} to \texttt{0.854}, and from \texttt{0.874} to \texttt{0.786}. By contrast, \texttt{proposed} increases steadily through iteration~3 in all 4 scenarios, reaching \texttt{0.808}, \texttt{0.792}, \texttt{0.880}, and a maximum of \texttt{0.885}.
+    \item \textbf{Scenario 2, multi-idea mode with \texttt{ideas\_per\_iteration = 3}:}
+    Both modes activate SelectionStrategy in \texttt{novelty\_first} mode in order to discard candidates with \texttt{is\_novel = false}. In \texttt{proposed}, iteration~1 runs a novel candidate that declines to \texttt{0.602} with $\Delta = -0.086$, so ReviewAgent lowers the score to \texttt{4.0/10}, sets \texttt{accepted = false}, and the cumulative memory $M$ records this direction in \texttt{dead\_ends}. The system then recovers, rising to \texttt{0.756} and then to \texttt{0.792}, with \texttt{34} LLM calls. Meanwhile, \texttt{baseline} declines successively to \texttt{0.690}, despite using \texttt{38} calls.
+    \item \textbf{Scenarios 3 and 4, active Co-pilot mode:} Gate-1 Reject brings \texttt{proposed} to \texttt{0.880} with $\Delta = +0.192$ and a critique score of \texttt{9.5/10}, at the lowest cost, only \texttt{15} calls and 2~experiments. Expert Steering brings \texttt{proposed} to the maximum of \texttt{0.885} with $\Delta = +0.197$, with \texttt{test\_loss} reduced to \texttt{0.344} and \texttt{18} calls, after two practical diagnostic steps: first correcting underfitting up to \texttt{0.868}, then adding light regularization against overfitting up to \texttt{0.885}. Under the same pair of notes, \texttt{baseline} rises to \texttt{0.874} at iteration~2 but falls to \texttt{0.786} at iteration~3.
+    \item \textbf{Biased evaluation of \texttt{baseline} on Fashion-MNIST:} According to the JSON files stored in \texttt{runs/}, although all 11 iterations of \texttt{baseline} have $\Delta > 0$ relative to the anchor \texttt{0.688}, ReviewAgent still incorrectly rejects \textbf{5/11 positive iterations}: Scenario~1, iteration~3 (\texttt{0.712}, score \texttt{4.0/10}); Scenario~2, iterations~2 and~3 (\texttt{0.730} with score \texttt{4.5/10}, and \texttt{0.690} with score \texttt{3.0/10}); Scenario~3, iteration~3 (\texttt{0.854}, score \texttt{4.5/10}); and Scenario~4, iteration~3 (\texttt{0.786}, score \texttt{3.0/10}).
+\end{itemize}
+
+\subsubsection{Toy Diffusion 2D}
+
+Table~\ref{tab:e2e-toy} and Figure~\ref{fig:e2e-toy-chart} summarize the one-to-one comparison on Toy Diffusion 2D, with the original reference anchor $m_0 = 1.3866$ in the \texttt{minimize} direction.
+
+\begin{table}[htbp]
+\centering
+\caption{One-to-one comparison of four scenarios between \texttt{baseline} and
+\texttt{proposed} on Toy Diffusion 2D, with $m_0 = 1.3866\downarrow$,
+\texttt{seed = 0}, and \texttt{gemini-flash-lite-latest}.}
+\label{tab:e2e-toy}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.35cm}
+                             >{\raggedright\arraybackslash}p{1.8cm}
+                             c c c c c r}
+\toprule
+\textbf{Scenario} & \textbf{Mode} & \textbf{V1 ($m / \Delta$)} &
+\textbf{V2 ($m / \Delta$)} & \textbf{V3 ($m / \Delta$)} & \textbf{Best} &
+\textbf{Exps} & \textbf{Calls} \\
+\midrule
+\multirow{2}{*}{1. Single-idea}
+  & \texttt{baseline} & 1.113 ($+0.273$) & 1.129 ($+0.258$) & 1.242 ($+0.145$) & \textbf{1.113} & 3/3 & 17 \\
+  & \texttt{proposed} & 1.314 ($+0.072$) & 1.138 ($+0.249$) & 1.407 ($-0.021$) & 1.138 & 3/3 & 19 \\
+\midrule
+\multirow{2}{*}{2. Multi-idea}
+  & \texttt{baseline} & 1.177 ($+0.210$) & 1.398 ($-0.011$) & 1.213 ($+0.174$) & 1.177 & 3/3 & 36 \\
+  & \texttt{proposed} & 1.534 ($-0.148$) & 1.318 ($+0.068$) & 1.167 ($+0.220$) & \textbf{1.167} & 3/3 & 38 \\
+\midrule
+\multirow{2}{*}{3. Gate-1 Reject}
+  & \texttt{baseline} & Rej.             & 0.736 ($+0.650$) & 0.584 ($+0.803$) & 0.584 & 2/2 & 16 \\
+  & \texttt{proposed} & Rej.             & 0.576 ($+0.810$) & 0.736 ($+0.650$) & \textbf{0.576} & 2/2 & \textbf{15} \\
+\midrule
+\multirow{2}{*}{4. Expert Steering}
+  & \texttt{baseline} & 1.247 ($+0.140$) & 0.429 ($+0.958$) & 0.599 ($+0.788$) & \textbf{0.429} & 3/3 & 17 \\
+  & \texttt{proposed} & 1.090 ($+0.296$) & 0.628 ($+0.759$) & 0.748 ($+0.639$) & 0.628 & 3/3 & 19 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{chart_toy_1to1.png}
+\caption{Comparison of the best KL divergence of the baseline loop and of the proposed loop across the four scenarios of Toy Diffusion 2D. A shorter bar indicates a smaller KL divergence, that is, a better result.}
+\label{fig:e2e-toy-chart}
+\end{figure}
+
+On Toy Diffusion 2D, all \textbf{22/22 sandbox experiments} finished successfully, in \texttt{6.30} to \texttt{33.44}~seconds per iteration. The comparison of the two modes shows two notable phenomena:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Serious biased evaluation in \texttt{baseline} when the original reference anchor $B_0$ is missing from $G$:} Although many iterations of \texttt{baseline} lower the KL divergence substantially, ReviewAgent incorrectly rejects a series of strong improvements because it is not given $B_0$. Concretely, the system incorrectly rejects all 3/3 iterations of Scenario~1, with the values \texttt{1.113}, \texttt{1.129}, and \texttt{1.242} all receiving \texttt{accepted = false}; it incorrectly rejects 2/2 positive iterations of Scenario~2, namely \texttt{1.177} and \texttt{1.213}; iteration~3 of Scenario~3 reaches \texttt{0.584} with a score of \texttt{7.5/10} but still sets \texttt{accepted = false}; and iterations~1 and~3 of Scenario~4, namely \texttt{1.247} and \texttt{0.599}, are also rejected. Across both benchmarks (the 5 iterations on Fashion-MNIST in Section~5.3.1 plus the 8 iterations on Toy Diffusion~2D), ReviewAgent incorrectly rejects \textbf{13/21 positively improving iterations} of \texttt{baseline}, approximately \textbf{62\%} (each \texttt{idea\_id} and the field \texttt{accepted} can be inspected directly in the \texttt{runs/} directory of Appendix~A).
+    \item \textbf{Critique accuracy of \texttt{proposed}, and the best Co-pilot results:} In \texttt{proposed}, all \textbf{19/19 positively improving iterations} with $\Delta > 0$ on both benchmarks are accepted correctly (\texttt{accepted = true}, scores \texttt{8.5--9.5/10}), and all \textbf{3/3 declining iterations} with $\Delta \le 0$ are rejected correctly at \texttt{4.0/10} with \texttt{accepted = false}. On the metric itself, for one seed, \texttt{proposed} is marginally better in Scenario~2, with \texttt{1.167} against \texttt{1.177}, and in Scenario~3, with \texttt{0.576} against \texttt{0.584}, at a smaller number of calls. Conversely, \texttt{baseline} is better in Scenario~1, with \texttt{1.113} against \texttt{1.138}, and it attains the lowest KL value of the whole campaign, \texttt{0.429}, at iteration~2 of Scenario~4, by taking up the expert note directly. This shows that, when a human specifies the architecture and the training schedule, the variation of LLM code generation on a single seed can produce a very large gain in both modes.
+\end{itemize}
+
+\paragraph{Technical cause, read from the code patches, in the two scenarios where \texttt{baseline} is better.}\mbox{}\par
+A direct comparison of the field \path{results[].diff_patch} in the files \path{iteration_00X.json}, together with the stored \path{train.py} in the \path{runs/} directory of Appendix~A, shows two concrete causes, even though both modes use the same IdeaGenerator prompt template:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{In Scenario 1 (\texttt{1.113} against \texttt{1.138}):} At iteration~1, \texttt{baseline} combines two large changes at once, doubling the number of diffusion steps from 50 to 100 and doubling the number of training steps from 1\,500 to 3\,000, and therefore reaches \texttt{1.113} in the first iteration, before declining gradually at iterations~2 and~3. Meanwhile, \texttt{proposed} follows the principle of changing one factor at a time, and within a limit of only 3~iterations it does not combine both changes. This explains directly why the Graduation Thesis needs the combination operator \texttt{COMBINE} inside $\mathcal{O}$ and a larger number of iterations.
+    \item \textbf{In Scenario 4 (\texttt{0.429} against \texttt{0.628}):} Although both modes receive the same expert steering note, at iteration~2 the agent generates for \texttt{baseline} a compact network of only one residual block, which runs in 13.91~seconds and therefore converges faster within 4\,000 training steps. By contrast, \texttt{proposed} generates a deeper architecture of two residual blocks, which runs in 20.29~seconds and has more parameters, so it does not converge as far within the same number of steps. In addition, the current version still patches the original \texttt{train.py} directly, instead of inheriting the best source code of the previous iteration, so the architectural variation of LLM code generation affects the final result directly.
+\end{itemize}
+
+\subsubsection{Co-pilot Mode Verification and Reproducibility}
+\label{sec:copilot-repro}
+
+\paragraph{Verification of the Co-pilot interaction flow, comprising Gate 1, Gate 2, and Gate 3.}
+On every run with the flag \texttt{-{}-interactive} enabled, the orchestrator stops at all three control gates in each iteration, namely \texttt{gate\_1\_hypothesis}, \texttt{gate\_2\_experiment}, and \texttt{gate\_3\_review}, and it stores the approval or rejection decision verbatim, together with the content of \texttt{steering\_notes}, in the field \texttt{human\_feedback} of \texttt{iteration\_001..003.json}. In all 4 Gate-1 Reject runs, rejection at Gate~1 correctly skips sandbox execution and the critique of iteration~1, and it passes the note to iteration~2.
+
+\paragraph{Statistics of automatic repair with $K \le 3$, of the arXiv source, and of execution time.}
+A direct scan of all \textbf{16/16 runs}, comprising 44~sandbox experiments and 4~iterations stopped at Gate~1, shows that \textbf{42/44} experiments finish validly on the first attempt \texttt{attempt 1/4}, and that \textbf{2/44} experiments successfully activate automatic repair from the second attempt onward before \texttt{metrics.json} is written. On Toy Diffusion 2D, \textbf{35/36} novelty checks store a canonical arXiv URL, with a mean of \texttt{2.92} URLs per check; only 1 check returns empty and is set to \texttt{is\_novel = false} according to the rule. The execution time reported in the field \texttt{execution\_time\_seconds} of each sandbox lies between \texttt{6.10} and \texttt{38.77}~seconds, below the limit of 120~seconds. The total wall-clock time of a whole session is not yet written automatically into the JSON.
+
+\paragraph{Independent reproducibility check.}
+In order to test reproducibility in practice, we copied independently the two stored \texttt{train.py} files of the best iteration from the basic runs at \path{runs/eval_copilot_fmnist_3/iter_003_...} and \path{runs/eval_copilot_toy_3/iter_002_...} into the new directory \path{runs/repro_check/}, and executed them again directly with the same seed \texttt{seed = 0}. This is a direct rerun of the stored \texttt{train.py} file. The step of applying \texttt{diff\_patch} in reverse onto the code of the original reference anchor has not been carried out:
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+    \item \textbf{Fashion-MNIST at \path{runs/repro_check/fmnist/train.py}:}
+    The rerun produces \texttt{test\_accuracy = 0.808}, which matches the original \texttt{metrics.json} completely. The direct runtime is \texttt{6.85}~seconds, faster than the \texttt{11.34}~seconds in the table, because the cost of starting the subprocess and of extracting the diff in \texttt{SandboxRunner} is not included.
+    \item \textbf{Toy Diffusion 2D at \path{runs/repro_check/toy/train.py}:}
+    The rerun produces \texttt{kl\_divergence = 1.1380271058927225}, which matches to every decimal place.
+\end{itemize}
+
+\subsection{\textbf{Discussion and Limitations}}
+\label{sec:limitations}
+
+Placing all \textbf{16 one-to-one paired runs} side by side, comprising 44/44 valid sandbox experiments, \texttt{ESR = 100\%}, and 2 successful automatic repairs, yields four observations:
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{The principal role of the anchor $G$ and of the cumulative memory $M$ lies in the stability of the trajectory and in the accuracy of the critique:} On Fashion-MNIST, \texttt{proposed} surpasses \texttt{baseline} in all 4/4 scenarios and increases through the final iteration, whereas \texttt{baseline} declines at iteration~3. On Toy Diffusion~2D, the absence of $B_0$ causes the ReviewAgent of \texttt{baseline} to reject, incorrectly, \textbf{13/21 positively improving iterations}, approximately 62\%, over the whole set of runs, whereas \texttt{proposed} distinguishes both the positive iterations and all 3/3 declining iterations with $\Delta \le 0$.
+    \item \textbf{Active Co-pilot use produces the largest performance gain for both modes:} Relative to an automatic run or to passive approval with \texttt{y}, which reach \texttt{0.776--0.808} on Fashion-MNIST and \texttt{1.113--1.138} on Toy Diffusion~2D, the two active Co-pilot scenarios raise the accuracy to \texttt{0.860--0.885} and lower the KL divergence to \texttt{0.429--0.628}. Among them, \textbf{Gate-1 Reject} both attains high performance, \texttt{0.880} and \texttt{0.576} for \texttt{proposed}, and has the lowest cost, with \texttt{15--16} calls and only 2 experiments.
+    \item \textbf{The trade-off of multi-idea filtering, with \texttt{ideas\_per\_iteration = 3}:}
+    SelectionStrategy in \texttt{novelty\_first} mode discards candidates with \texttt{is\_novel = false} correctly, but it nearly doubles the cost of LLM calls, to \texttt{34--38} calls, and it can eliminate a familiar but effective foundational improvement early. Iteration~1 of \texttt{proposed} therefore declines before the cumulative memory $M$ supports recovery at iterations 2--3.
+    \item \textbf{Variation of code generation at the scale of 1 seed:} The fact that \texttt{baseline} reaches \texttt{1.113} in Scenario~1 and \texttt{0.429} in Scenario~4 on Toy Diffusion~2D is an honest reminder that, at the scale of 3~iterations on 1~seed, a good code-generation choice from the LLM, together with an expert suggestion, can still be locally better even without the cumulative memory $M$. Longer runs, of 8 to 15 iterations, on several seeds are therefore required before a statistical conclusion can be drawn.
+\end{enumerate}
+
+Alongside these results, we also recognize the following limitations within the scope of the Specialized Project:
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{A scale of 3 iterations and 1 seed, with \texttt{seed = 0}:} This scale is sufficient to verify the mechanism and to make an initial one-to-one comparison. It is not yet long enough, at 8 to 15 iterations, and it does not yet repeat the comparison over 3 to 5 seeds, which would be required to establish a statistical advantage.
+    \item \textbf{Novelty is relative and depends on the API source:} The conclusion \texttt{is\_novel} is based on at most 3 abstracts returned by arXiv, or by the OpenAlex fallback when \texttt{export.arxiv.org} returns HTTP~403.
+    \item \textbf{Limits of the reproducibility check and of the wall clock:} The \texttt{repro\_check} procedure only reruns the stored \texttt{train.py} file directly. It does not yet apply \texttt{diff\_patch} in reverse to the code of the original reference anchor, and the JSON does not yet record the total wall-clock time of a session.
+    \item \textbf{Sensitivity of the metric on the reduced problems:} The test set of 500~Fashion-MNIST images changes accuracy by \texttt{0.002} for each image. The KL metric of Toy Diffusion~2D depends on the histogram grid of size $32 \times 32$.
+    \item \textbf{The extension reserved for the Graduation Thesis:} The two remaining parameters of the improved loop of 8+ parameters are \texttt{CausalDiagnosis} $D$, which separates a code error from an incorrect hypothesis, and \texttt{EvolutionOperator} $\mathcal{O}$ on the \texttt{TreeNode} tree, together with accounting of the real cost in USD for $B$ and isolation in a Docker container with \texttt{network=none} on a cloud GPU.
+\end{enumerate}
