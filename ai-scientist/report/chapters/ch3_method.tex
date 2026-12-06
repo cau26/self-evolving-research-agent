@@ -13,8 +13,8 @@
 \begin{enumerate}[itemsep=2pt,topsep=3pt]
     \item \textbf{Lập kế hoạch và neo mục tiêu:} Chuyển yêu cầu nghiên cứu thô của người dùng thành một kế hoạch có cấu trúc gồm mục tiêu bất biến, bài toán chuẩn, mốc tham chiếu gốc và các ràng buộc tài nguyên (Mục tiêu~1).
     \item \textbf{Sinh giả thuyết và kiểm tra tính mới:} Sinh nhiều giả thuyết kèm dự đoán định lượng đo đạc được, lọc trùng lặp nội bộ và truy vấn tài liệu khoa học thật từ arXiv để đối chiếu tính mới trước khi thử nghiệm (Mục tiêu~2).
-    \item \textbf{Biến đổi mã nguồn và thực thi cách ly:} Sinh hoặc chỉnh sửa mã nguồn thí nghiệm từ mã gốc của bài toán chuẩn, chạy trong tiến trình cô lập với giới hạn thời gian và cơ chế tự sửa lỗi có kiểm soát, chỉ trích xuất số liệu từ tệp kết quả do chương trình ghi ra (Mục tiêu~2 và Mục tiêu~3).
-    \item \textbf{Phản biện khoa học và chẩn đoán nguyên nhân:} Đánh giá kết quả thực nghiệm dựa trên bằng chứng đo được, kết hợp phân loại nguyên nhân thất bại để tách biệt lỗi lập trình với giả thuyết khoa học sai (Mục tiêu~1 và Mục tiêu~3).
+    \item \textbf{Biến đổi mã nguồn và thực thi có kiểm soát:} Sinh hoặc chỉnh sửa mã nguồn thí nghiệm từ mã gốc của bài toán chuẩn, chạy trong tiến trình con tách biệt với giới hạn thời gian và cơ chế tự sửa lỗi có kiểm soát, chỉ trích xuất số liệu từ tệp kết quả do chương trình ghi ra. Trong phạm vi ĐACN, hệ thống dùng tiến trình con trên máy cá nhân, còn cô lập tệp và mạng bằng Docker thuộc giai đoạn ĐATN (Mục tiêu~2 và Mục tiêu~3).
+    \item \textbf{Phản biện khoa học và chẩn đoán nguyên nhân:} Đánh giá kết quả thực nghiệm dựa trên bằng chứng đo được, kết hợp hướng mở rộng phân loại nguyên nhân thất bại để phân định lỗi lập trình với giả thuyết khoa học sai. Trong phạm vi ĐACN, hệ thống hiện thực phần phản biện dựa trên bằng chứng đo được, còn mô-đun chẩn đoán nguyên nhân tự động thuộc giai đoạn ĐATN (Mục tiêu~1 và Mục tiêu~3).
     \item \textbf{Điều phối vòng lặp, lưu trữ bản ghi và kiểm soát Co-pilot:} Quản lý ngân sách truy vấn và thí nghiệm, lưu toàn bộ bản ghi từng vòng lặp dưới dạng tệp JSON có thứ tự, cập nhật bộ nhớ tích lũy và hỗ trợ ba cổng kiểm soát (Gate~1, Gate~2, Gate~3) để người dùng thẩm định ở chế độ Co-pilot (Mục tiêu~1 và Mục tiêu~3).
 \end{enumerate}
 
@@ -192,7 +192,7 @@ Ba cổng kiểm soát Co-pilot (Gate~1, Gate~2, Gate~3) & Cổng duyệt giả 
     \end{itemize}
 
     \item \textbf{Ba cổng kiểm soát của chế độ Co-pilot:}
-    Khi bật chế độ Co-pilot bằng cờ \texttt{--interactive}, hệ thống sẽ dừng tại ba cổng kiểm soát gồm Gate~1, Gate~2 và Gate~3. Cụ thể, Gate~1 cho phép người dùng duyệt giả thuyết trước khi chạy thí nghiệm. Gate~2 hiển thị kết quả thực thi, số đo và bản vá mã nguồn ngay sau khi Sandbox Runner chạy xong để người dùng kiểm tra trước bước phản biện. Gate~3 cho phép xem kết quả phản biện và bổ sung ghi chú định hướng cho vòng tiếp theo. Khi chạy tự động hàng loạt, cả ba cổng này đều được tự động thông qua bằng cấu hình \texttt{auto\_approve = true}.
+    Khi bật chế độ Co-pilot bằng cờ \texttt{-{}-interactive}, hệ thống sẽ dừng tại ba cổng kiểm soát gồm Gate~1, Gate~2 và Gate~3. Cụ thể, Gate~1 cho phép người dùng duyệt giả thuyết trước khi chạy thí nghiệm. Gate~2 hiển thị kết quả thực thi, số đo và bản vá mã nguồn ngay sau khi Sandbox Runner chạy xong để người dùng kiểm tra trước bước phản biện. Gate~3 cho phép xem kết quả phản biện và bổ sung ghi chú định hướng cho vòng tiếp theo. Khi chạy tự động hàng loạt, cả ba cổng này đều được tự động thông qua bằng cấu hình \texttt{auto\_approve = true}.
 \end{enumerate}
 
 \subsubsection{Data Flow, Node Lifecycle, and Unified Data Contracts}
