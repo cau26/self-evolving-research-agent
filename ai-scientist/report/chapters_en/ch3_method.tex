@@ -2,7 +2,7 @@
 \label{sec:method}
 % Owner: Cầu
 
-\textit{This chapter turns the three objectives established in Chapter~\ref{sec:intro}, and the research gaps identified in Chapter~\ref{sec:background}, into a complete system design. Section~3.1 analyzes four groups of technical requirements and defines six measures tied directly to the three stated objectives. Section~3.2 formalizes the problem so that the four-parameter baseline loop can be compared with the extended eight-parameter improved loop, which is intended to counter the domino effect. Finally, Section~3.3 presents the five-component architecture, the three control gates (Gate~1, Gate~2, and Gate~3) of Co-pilot mode, the data flow, and the life cycle of a node in the research tree.}
+\textit{This chapter turns the three objectives established in Chapter~\ref{sec:intro}, and the research gaps identified in Chapter~\ref{sec:background}, into a complete system design. Section~3.1 analyzes four groups of technical requirements and defines six measures tied directly to the three stated objectives. Section~3.2 formalizes the problem so that the four-parameter baseline loop can be compared with the extended eight-parameter improved loop, which is intended to counter the domino effect. Finally, Section~3.3 presents the five-component architecture, the three control gates (Gate~1, Gate~2, and Gate~3) of Co-pilot mode, the data flow, and the lifecycle of a node in the research tree.}
 
 % ===========================================================================
 \subsection{\textbf{Requirements Analysis}}
@@ -54,7 +54,7 @@ Experiment Success Rate & 1 and 2 & The fraction of runs with \texttt{Experiment
 Novelty provenance & 2 & \texttt{NoveltyAssessment.matched\_papers} and \texttt{queries\_used} contain only URLs and queries returned by the arXiv call. \\
 Reproducibility & 2 & The same seed, the same diff, and the same \texttt{metrics.json} yield the same primary metric on a rerun. \\
 Cost / API calls & 3 & \texttt{Budget.llm\_calls\_used}, the number of experiments, and the number of arXiv queries; each novelty check uses at most 3 abstracts, and each idea is run at most 4 times. \\
-Wall-clock time & 3 & \texttt{execution\_time\_seconds} of each sandbox run, added to the duration of the whole iteration when an iteration log is available. Each code run has a threshold of 120 seconds. \\
+Wall-clock time & 3 & \texttt{execution\_time\_seconds} of each sandbox run, along with the duration of the whole iteration when an iteration log is available. Each code run has a threshold of 120 seconds. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -123,7 +123,7 @@ The implementation proceeds in two stages. In the Specialized Project, the data 
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{flow_4p_vs_6p.png}
+\includegraphics[width=\textwidth]{flow_4p_vs_6p_en.png}
 \caption{Visual comparison of the closed data flow of the baseline loop and of the proposed loop implemented within the Specialized Project.}
 \label{fig:flow-4p-vs-6p}
 \end{figure}
@@ -137,7 +137,7 @@ The system is designed as a modular architecture around five principal processin
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{system_architecture.png}
+\includegraphics[width=\textwidth]{system_architecture_en.png}
 \caption{Overall architecture of the five components and the three shared infrastructure layers.}
 \label{fig:system-architecture}
 \end{figure}
@@ -157,7 +157,7 @@ The system is designed as a modular architecture around five principal processin
 Planner, IdeaGenerator, and NoveltyChecker & Planning ($G$), generation of a hypothesis ($I$) with a quantitative prediction, and comparison against canonical arXiv, which produces ($L$). & Objectives 1, 2 \\
 ExperimentAgent and Sandbox Runner & Code modification, at most 3 repairs, execution in a separate process for at most 120~s, and extraction of ($E$). & Objectives 2, 3 \\
 ReviewAgent and causal diagnosis & A critique based on real measurements, which produces ($R$), and the design of causal diagnosis ($D$). & Objectives 1, 3 \\
-Iteration Manager, cumulative memory, and Store & Loop orchestration, budget control ($B$), update of cumulative memory ($M$), and JSON storage. & Objectives 1, 3 \\
+IterationManager, cumulative memory, and Store & Loop orchestration, budget control ($B$), update of cumulative memory ($M$), and JSON storage. & Objectives 1, 3 \\
 Three Co-pilot control gates (Gate~1, Gate~2, Gate~3) & Gates for approving the hypothesis, approving the experimental result, and adding a user critique. & Objective 3 \\
 \bottomrule
 \end{tabularx}
@@ -188,7 +188,7 @@ Three Co-pilot control gates (Gate~1, Gate~2, Gate~3) & Gates for approving the 
     \begin{itemize}[itemsep=1pt,topsep=2pt]
         \item \emph{SelectionStrategy:} Discards ideas that have already been evaluated in earlier iterations, and then preferentially selects an idea assessed as novel (\texttt{is\_novel = true}) for experimentation.
         \item \emph{Budget and Store:} \texttt{Budget} enforces the thresholds on LLM calls and on the number of experiments. \texttt{Store} saves each iteration as an \texttt{iteration\_XXX.json} file and also supports storage of \texttt{TreeNode} objects.
-        \item \emph{Iteration Manager:} The orchestrator connects all of the agents, supports switching between the baseline loop (\texttt{baseline}) and the proposed loop (\texttt{proposed}), updates \texttt{CumulativeMemory} ($M$), and attaches suggestions from cumulative memory to the constraints of the plan without changing the original objective ($G$).
+        \item \emph{IterationManager:} The orchestrator connects all of the agents, supports switching between the baseline loop (\texttt{baseline}) and the proposed loop (\texttt{proposed}), updates \texttt{CumulativeMemory} ($M$), and attaches suggestions from cumulative memory to the constraints of the plan without changing the original objective ($G$).
     \end{itemize}
 
     \item \textbf{The three control gates of Co-pilot mode:}
@@ -196,12 +196,12 @@ Three Co-pilot control gates (Gate~1, Gate~2, Gate~3) & Gates for approving the 
 \end{enumerate}
 
 \subsubsection{Data Flow, Node Lifecycle, and Unified Data Contracts}
-Figure~\ref{fig:data-flow-loop} shows the closed data flow through one complete iteration (separating the feedback branch of the 4-parameter baseline loop from that of the 8+-parameter improved loop), together with the life-cycle state of each node in the search tree.
+Figure~\ref{fig:data-flow-loop} shows the closed data flow through one complete iteration (separating the feedback branch of the 4-parameter baseline loop from that of the 8+-parameter improved loop), together with the lifecycle state of each node in the search tree.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{data_flow_loop.png}
-\caption{Data flow of the Hypothesis--Experiment--Critique loop and the life cycle of a \texttt{TreeNode}.}
+\includegraphics[width=\textwidth]{data_flow_loop_en.png}
+\caption{Data flow of the Hypothesis--Experiment--Critique loop and the lifecycle of a \texttt{TreeNode}.}
 \label{fig:data-flow-loop}
 \end{figure}
 
@@ -216,4 +216,4 @@ In a typical iteration $t$, the data move in order through the Pydantic~v2 data 
     \item \emph{[Co-pilot Gate~3]} $\rightarrow$ update of \texttt{CumulativeMemory} ($M_t$ in \texttt{proposed} mode), packaging of \texttt{IterationRecord}, and writing to disk through \texttt{Store}.
 \end{enumerate}
 
-When the design is extended to tree search, each experimental version is represented by a \texttt{TreeNode} whose life-cycle state changes in order: \texttt{PENDING} (the idea has just been generated) $\rightarrow$ \texttt{RUNNING} (execution inside the sandbox) $\rightarrow$ \texttt{COMPLETED} (execution has finished and a valid metric is available), or \texttt{BUGGY} (an execution error after $K$ repairs), or \texttt{ABANDONED} (discarded by Co-pilot or by backtracking). Because of the unified schemas in \texttt{src/core/schema.py}, every datum exchanged among the agents is type-checked automatically, which removes manual string-parsing errors entirely.
+When the design is extended to tree search, each experimental version is represented by a \texttt{TreeNode} whose lifecycle state changes in order: \texttt{PENDING} (the idea has just been generated) $\rightarrow$ \texttt{RUNNING} (execution inside the sandbox) $\rightarrow$ \texttt{COMPLETED} (execution has finished and a valid metric is available), or \texttt{BUGGY} (an execution error after $K$ repairs), or \texttt{ABANDONED} (discarded by Co-pilot or by backtracking). Because of the unified schemas in \texttt{src/core/schema.py}, every datum exchanged among the agents is type-checked automatically, which removes manual string-parsing errors entirely.

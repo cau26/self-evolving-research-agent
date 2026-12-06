@@ -42,13 +42,13 @@ The simplest policy is \emph{best-first search}: always expand the node that cur
 \end{equation}
 where $\bar{v}_n$ is the mean value of node $n$, $N_n$ is the number of times node $n$ has been visited, $N_{p(n)}$ is the number of times its parent has been visited, and $c$ is a constant that controls the degree of exploration.
 
-Tree of Thoughts \citep{yao2023tot} applies this idea to LLM reasoning, with each node representing an intermediate thought. LATS \citep{zhou2024lats} combines MCTS with self-reflection in order to control an agent that interacts with an environment. AIDE \citep{jiang2025aide} brings tree search into machine-learning engineering: each node is a complete training program, expanded by three operators for drafting, debugging, and improving, and scored by a metric on the validation set. The organization used by AIDE is the direct basis of The AI Scientist-v2 in Section~\ref{sec:survey-v2}.
+Tree of Thoughts \citep{yao2023tot} applies this idea to LLM reasoning, with each node representing an intermediate thought. LATS \citep{zhou2024lats} combines MCTS with self-reflection in order to control an agent that interacts with an environment. AIDE \citep{jiang2025aide} brings tree search into machine-learning engineering: each node is a complete training program, expanded by three operators for drafting, debugging, and improving, and scored by a metric on the validation set. The organization used by AIDE is the direct basis of The AI Scientist-v2 in Section~\ref{sec:survey-v2}. This line of tree search has been extended further to software-engineering and machine-learning agents, including SWE-Search \citep{antoniades2025swesearch}, ML-Master \citep{liu2025mlmaster}, and tree-search exploration frameworks evaluated on MLE-bench \citep{toledo2025airadojo}.
 
 % ===========================================================================
 \subsection{\textbf{Survey of Automated Research Systems}}
 \label{sec:survey}
 
-The three systems below are presented in order of publication. Each system is described in the same frame: objective, architecture, results reported in the paper, and limitations. The figures are those reported by the authors of each paper; they are not results that we reproduced.
+The three systems below are presented in order of publication. Each system is described in the same frame: objective, architecture, results reported in the paper, and limitations. The reported metrics are those stated by the authors of each paper; they are not results that we reproduced.
 
 \subsubsection{The AI Scientist}
 \label{sec:survey-v1}
@@ -87,7 +87,7 @@ In Co-pilot mode, the system stops after each step so that a human can approve t
 \subsubsection{The AI Scientist-v2}
 \label{sec:survey-v2}
 
-Yamada et al.~\cite{yamada2025aiscientistv2} is the successor to The AI Scientist, developed by the same group of authors. The system targets three limitations of the first version: dependence on a code template, linear experimentation, and a critique that cannot inspect figures.
+The AI Scientist-v2~\cite{yamada2025aiscientistv2}, developed by the same group of authors, is the successor to The AI Scientist. The system targets three limitations of the first version: dependence on a code template, linear experimentation, and a critique that cannot inspect figures.
 
 \paragraph{Architecture.} First, the system discards the human-written code template. The only input is a general research topic. Second, the experimental stage is replaced by \emph{agentic tree search} in the manner of AIDE. Each node is a version of the code together with its execution result. A failing node is sent to a debugging branch, a successful node is improved further, and several nodes may be expanded in parallel. An experiment-manager agent divides the process into four stages: preliminary investigation, hyperparameter tuning, execution of the main research agenda, and ablation. The best node of one stage is the starting point of the next. Third, a vision-language model (VLM) is used to comment on the content and the presentation of the plots during experimentation and during writing.
 

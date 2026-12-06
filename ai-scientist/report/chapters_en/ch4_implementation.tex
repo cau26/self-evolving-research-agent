@@ -70,7 +70,7 @@ The loop orchestrator is implemented by four components in \texttt{src/core/} an
     \item \textbf{\texttt{IterationManager} (\texttt{iteration\_manager.py}):} Orchestrates the full closed cycle as in Algorithm~\ref{alg:orchestrator}, assigns \texttt{iteration} and \texttt{parent\_idea\_id} for later iterations, separates the execution directory of each idea (\texttt{iter\_XXX\_idea\_id}), and supports the three control gates of Co-pilot mode when \texttt{-{}-interactive} is enabled, with validation of the input \texttt{[y/N]}. Gate~1 displays the identifier, the title, the \texttt{is\_novel} state, the hypothesis, and the quantitative prediction for the user to approve. Gate~2 stops immediately after Sandbox Runner finishes, in order to display the metrics and the code patch. Gate~3 displays the critique and records the steering notes (\texttt{steering\_notes}) before the next iteration. The system separates the two modes strictly:
     \begin{itemize}[itemsep=1pt,topsep=1pt]
         \item \texttt{baseline} (the 4-parameter baseline loop): it does not load the original reference anchor $B_0$ or the source-code summary ($G$), it does not use cumulative memory ($M$), it attaches only the first-order Markov feedback of the immediately preceding iteration, together with the latest Co-pilot note if the run is interactive, and it passes \texttt{enforce\_delta\_guard = false} to \texttt{ReviewAgent}.
-        \item \texttt{proposed} (the 6-parameter proposed loop): it loads $B_0$ and the original configuration ($G$) by itself, updates \texttt{CumulativeMemory} ($M$) so that \texttt{verified\_insights} is written only when $\Delta > 0$, writes every case of \texttt{success = false} or $\Delta \le 0$ into \texttt{failed\_hypotheses}/\texttt{dead\_ends}, and passes \texttt{enforce\_delta\_guard = true}.
+        \item \texttt{proposed} (the 6-parameter proposed loop): it automatically loads $B_0$ and the original configuration ($G$), updates \texttt{CumulativeMemory} ($M$) so that \texttt{verified\_insights} is written only when $\Delta > 0$, writes every case of \texttt{success = false} or $\Delta \le 0$ into \texttt{failed\_hypotheses}/\texttt{dead\_ends}, and passes \texttt{enforce\_delta\_guard = true}.
     \end{itemize}
 \end{itemize}
 
@@ -121,7 +121,7 @@ In order to show the human interaction that covers both the single-idea mode and
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{copilot_3gates_flow.png}
+\includegraphics[width=\textwidth]{copilot_3gates_flow_en.png}
 \caption{Operation of Co-pilot mode with the three control gates Gate~1, Gate~2, and Gate~3, applied to both the single-idea mode and the multi-idea mode.}
 \label{fig:copilot-3gates}
 \end{figure}
@@ -190,7 +190,7 @@ The Planner in \texttt{src/agents/planner.py} receives the research request from
 
 In order that every idea in later iterations is evaluated on the same basis, the prompt requires the Planner to preserve the original objective, to fix the random seed when the original reference anchor is reproduced, and to keep the comparison protocol consistent. If the user has not specified the resource conditions, the Planner sets by default a plan that runs on CPU, with a limit of 120 seconds for each experiment, at most three papers for each novelty check, and three iterations. The Planner only records these constraints in the plan. Enforcement at execution time is the responsibility of the orchestrator and of Sandbox Runner.
 
-In addition, in order to prevent the model from fabricating the initial figures, the Planner distinguishes an actual metric from an expected target. Concretely, if the user has not supplied an experimental metric, the field \texttt{baseline\_metrics} must be left empty rather than filled with an expected number. The Planner also does not read the file of the original reference anchor and does not run an experiment. When an error is returned by the API provider, or when data validation fails, the agent returns the error directly to the caller and does not generate a substitute plan.
+In addition, in order to prevent the model from fabricating the initial metrics, the Planner distinguishes an actual metric from an expected target. Concretely, if the user has not supplied an experimental metric, the field \texttt{baseline\_metrics} must be left empty rather than filled with an expected number. The Planner also does not read the file of the original reference anchor and does not run an experiment. When an error is returned by the API provider, or when data validation fails, the agent returns the error directly to the caller and does not generate a substitute plan.
 
 \paragraph{IdeaGenerator: generation of a testable hypothesis}
 
@@ -251,7 +251,7 @@ Algorithm~\ref{alg:experiment} describes the procedure of ExperimentAgent. On th
 
 The system prompt requires the LLM to return only one Python code block containing the entire file; to keep the program runnable on CPU within 120 seconds; not to fabricate metrics; to write \texttt{metrics.json} with a numeric \texttt{metrics} object and a \texttt{success} field; to preserve \texttt{primary\_metric}, \texttt{primary\_goal}, and \texttt{primary\_value} if the original file already contains them; to preserve the choice of the data directory through \texttt{FMNIST\_DATA\_DIR} or \texttt{resolve\_data\_dir}, and not to point \texttt{DATA\_DIR} at the directory of the file being run; and not to delete the result-writing and plotting steps of the original code. The sampling temperature is set to 0.2 in order to reduce randomness when the code is repaired. The agent takes the last Python code block in the reply, in case the LLM has written an earlier example.
 
-If a run fails and repairs remain, the agent stores an error summary, truncated to at most 2\,000 characters, marked with \texttt{--- attempt k/4 failed ---}. This summary is appended to the \texttt{logs} of later attempts, so the error of the first attempt is not overwritten by a later successful attempt. The \texttt{error\_traceback} of the final result remains the error of the attempt just executed, so that the repair prompt sees only the current error.
+If a run fails and repairs remain, the agent stores an error summary, truncated to at most 2\,000 characters, marked with \texttt{-{}-{}- attempt k/4 failed -{}-{}-}. This summary is appended to the \texttt{logs} of later attempts, so the error of the first attempt is not overwritten by a later successful attempt. The \texttt{error\_traceback} of the final result remains the error of the attempt just executed, so that the repair prompt sees only the current error.
 
 The repair prompt states explicitly that the \emph{hypothesis must not be changed}. Thus every change during the repair loop is intended only to make the program run, whereas changing the hypothesis belongs to IdeaGenerator in a later iteration. This boundary helps to separate a failure caused by a code error from a failure caused by the hypothesis, which is one of the gaps stated in Section~\ref{sec:gap}.
 
